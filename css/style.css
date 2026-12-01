@@ -434,3 +434,18 @@ tr.ligne-commentaire ul { padding-left: 18px; }
 .photo-bloc input[type=url] { margin-top: 4px; font-size: .85rem; }
 .photo-bloc .etat-envoi { width: 100%; }
 @media (max-width: 560px) { .photos-ex { grid-template-columns: 1fr; } }
+
+/* ---------- Téléphone : barre du bas toujours collée en bas de l'écran ----------
+   1. L'en-tête ne « colle » plus en haut sur téléphone (la barre du bas était imbriquée dedans).
+   2. Rien ne peut dépasser en largeur : sinon le téléphone dézoome et la barre se retrouve au milieu.
+   3. Champs en 16 px : sinon l'iPhone zoome tout seul quand on touche un champ, et la barre flotte. */
+@media (max-width: 760px) {
+  html, body { overflow-x: clip; }
+  #menu { position: relative; }
+  #menu nav {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    z-index: 20; transform: translateZ(0);
+  }
+  input, select, textarea, .mini input, .photo-bloc input[type=url] { font-size: 16px; }
+  main { overflow-wrap: anywhere; }
+}
