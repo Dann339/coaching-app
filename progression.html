@@ -31,6 +31,19 @@
       <div id="graphique-total"></div>
     </section>
 
+    <section class="carte" style="margin-bottom:16px">
+      <div class="barre-outils" style="justify-content:space-between;margin-bottom:6px">
+        <h2 style="margin:0">Semaine par groupe musculaire</h2>
+        <div class="choix-semaine">
+          <button class="icone" id="sem-avant" type="button" aria-label="Semaine précédente">‹</button>
+          <span id="sem-titre" aria-live="polite"></span>
+          <button class="icone" id="sem-apres" type="button" aria-label="Semaine suivante">›</button>
+        </div>
+      </div>
+      <p class="meta">Pour chaque groupe : nombre de séries faites et poids total levé (poids × répétitions) pendant la semaine. Cardio non compté.</p>
+      <div id="groupes-semaine"></div>
+    </section>
+
     <div class="deux-colonnes">
       <section class="carte">
         <div class="barre-outils" style="justify-content:space-between;margin-bottom:8px">
@@ -136,6 +149,73 @@
         </svg>`;
     }
 
+    // ---------- Semaine par groupe musculaire : séries et poids total ----------
+    // Deux colonnes de barres côte à côte, chacune avec sa propre échelle (pas de double axe).
+    let semaineChoisie = null;
+    function semainesAvecDonnees() {
+      return [...new Set(seancesDuClient(clientId).map(s => lundiDe(s.date)))].sort();
+    }
+    function dessinerGroupes() {
+      const zone = document.getElementById("groupes-semaine");
+      const semaines = semainesAvecDonnees();
+      const titre = document.getElementById("sem-titre");
+      if (!semaines.length) {
+        zone.innerHTML = `<div class="vide">Enregistre une séance pour voir le détail par groupe musculaire.</div>`;
+        titre.textContent = ""; document.getElementById("sem-avant").disabled = document.getElementById("sem-apres").disabled = true;
+        return;
+      }
+      if (!semaineChoisie || !semaines.includes(semaineChoisie)) semaineChoisie = semaines[semaines.length - 1];
+      const i = semaines.indexOf(semaineChoisie);
+      document.getElementById("sem-avant").disabled = i === 0;
+      document.getElementById("sem-apres").disabled = i === semaines.length - 1;
+      titre.textContent = "Semaine du " + dateLisible(semaineChoisie);
+
+      // Additionner par groupe
+      const groupes = {};
+      for (const s of seancesDuClient(clientId)) {
+        if (lundiDe(s.date) !== semaineChoisie) continue;
+        for (const x of s.exercices) {
+          const cat = trouverExercice(x.exerciceId)?.categorie || "Autre";
+          if (cat === "Cardio") continue;
+          const g = groupes[cat] ||= { nom: cat, series: 0, volume: 0 };
+          g.series += x.series.length;
+          g.volume += volume(x.series);
+        }
+      }
+      const lignes = Object.values(groupes).sort((a, b) => b.series - a.series || b.volume - a.volume);
+      if (!lignes.length) { zone.innerHTML = `<div class="vide">Aucune série de musculation cette semaine.</div>`; return; }
+      const maxSeries = Math.max(...lignes.map(g => g.series)) || 1;
+      const maxVolume = Math.max(...lignes.map(g => g.volume)) || 1;
+      const totalSeries = lignes.reduce((t, g) => t + g.series, 0);
+      const totalVolume = lignes.reduce((t, g) => t + g.volume, 0);
+      const barre = (valeur, max, texte, aide) => `
+        <div class="gm-barre" title="${aide}">
+          <span class="gm-rempli" style="--r:${valeur > 0 ? Math.max(0.02, valeur / max) : 0}"></span>
+          <span class="gm-valeur">${texte}</span>
+        </div>`;
+      zone.innerHTML = `
+        <div class="gm-tableau" role="table" aria-label="Séries et poids total par groupe musculaire">
+          <div class="gm-ligne gm-entete" role="row">
+            <span role="columnheader">Groupe</span><span role="columnheader">Séries</span><span role="columnheader">Poids total (lb)</span>
+          </div>
+          ${lignes.map(g => `
+          <div class="gm-ligne" role="row">
+            <span class="gm-nom" role="cell">${pastille(g.nom)}</span>
+            <span role="cell">${barre(g.series, maxSeries, g.series, `${g.nom} : ${g.series} séries`)}</span>
+            <span role="cell">${barre(g.volume, maxVolume, nombre(g.volume), `${g.nom} : ${nombre(g.volume)} lb levées`)}</span>
+          </div>`).join("")}
+          <div class="gm-ligne gm-total" role="row">
+            <span role="cell">Total</span><span role="cell">${totalSeries} séries</span><span role="cell">${nombre(totalVolume)} lb</span>
+          </div>
+        </div>`;
+    }
+    document.getElementById("sem-avant").onclick = () => {
+      const s = semainesAvecDonnees(); semaineChoisie = s[Math.max(0, s.indexOf(semaineChoisie) - 1)]; dessinerGroupes();
+    };
+    document.getElementById("sem-apres").onclick = () => {
+      const s = semainesAvecDonnees(); semaineChoisie = s[Math.min(s.length - 1, s.indexOf(semaineChoisie) + 1)]; dessinerGroupes();
+    };
+
     function afficherExercice() {
       const ex = trouverExercice(selectEx.value);
       if (!ex) return;
@@ -158,6 +238,7 @@
 
     function afficher() {
       dessinerTotal();
+      dessinerGroupes();
       const seances = seancesDuClient(clientId);
       const mois = aujourdhui().slice(0, 7);
       const ceMois = seances.filter(s => s.date.startsWith(mois));
