@@ -110,7 +110,10 @@ window.DONNEES_DEPART = {
    "equipement": "Other",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Band_Assisted_Pull-Up/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex13",
@@ -272,7 +275,10 @@ window.DONNEES_DEPART = {
    "equipement": "Barbell",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Bent_Over_Barbell_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex31",
@@ -281,7 +287,10 @@ window.DONNEES_DEPART = {
    "equipement": "Dumbbell",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Bent_Over_Two-Dumbbell_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex32",
@@ -515,7 +524,10 @@ window.DONNEES_DEPART = {
    "equipement": "Machine",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Lying_T-Bar_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex58",
@@ -524,7 +536,10 @@ window.DONNEES_DEPART = {
    "equipement": "Bodyweight",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Chin-Up/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex59",
@@ -560,7 +575,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Close-Grip_Front_Lat_Pulldown/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex63",
@@ -1127,7 +1145,10 @@ window.DONNEES_DEPART = {
    "equipement": "Machine",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Leverage_High_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex126",
@@ -1226,7 +1247,10 @@ window.DONNEES_DEPART = {
    "equipement": "Dumbbell",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Dumbbell_Incline_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex137",
@@ -1244,7 +1268,10 @@ window.DONNEES_DEPART = {
    "equipement": "Machine",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Leverage_Iso_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex139",
@@ -1325,7 +1352,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Kneeling_High_Pulley_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex148",
@@ -1334,7 +1364,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Wide-Grip_Lat_Pulldown/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex149",
@@ -1541,7 +1574,10 @@ window.DONNEES_DEPART = {
    "equipement": "Dumbbell",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/One-Arm_Dumbbell_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex172",
@@ -1559,7 +1595,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/One_Arm_Lat_Pulldown/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex174",
@@ -1586,7 +1625,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Seated_One-arm_Cable_Pulley_Rows/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex177",
@@ -1685,7 +1727,10 @@ window.DONNEES_DEPART = {
    "equipement": "Bodyweight",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Pullups/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex188",
@@ -1766,7 +1811,10 @@ window.DONNEES_DEPART = {
    "equipement": "Barbell",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Reverse_Grip_Bent-Over_Rows/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex197",
@@ -1856,7 +1904,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Seated_Cable_Rows/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex207",
@@ -1928,7 +1979,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Shotgun_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex215",
@@ -2018,7 +2072,10 @@ window.DONNEES_DEPART = {
    "equipement": "Machine",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Smith_Machine_Bent_Over_Row/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex225",
@@ -2225,7 +2282,10 @@ window.DONNEES_DEPART = {
    "equipement": "Barbell",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/T-Bar_Row_with_Handle/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex248",
@@ -2279,7 +2339,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Underhand_Cable_Pulldowns/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex254",
@@ -2288,7 +2351,10 @@ window.DONNEES_DEPART = {
    "equipement": "Cable",
    "image": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/V-Bar_Pulldown/0.jpg",
    "video": "",
-   "consignes": ""
+   "consignes": "",
+   "secondaires": [
+    "Biceps"
+   ]
   },
   {
    "id": "ex255",

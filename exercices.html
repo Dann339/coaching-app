@@ -55,6 +55,10 @@
           <input name="image2" type="url" placeholder="ou colle un lien https://…" aria-label="Lien de la photo de fin">
         </div>
       </div>
+      <fieldset class="secondaires">
+        <legend>Muscles secondaires (comptés aussi dans les graphiques)</legend>
+        <div id="choix-secondaires"></div>
+      </fieldset>
       <label>Vidéo (lien YouTube ou Vimeo) <input name="video" type="url" placeholder="https://youtu.be/…"></label>
       <label>Consignes de technique <textarea name="consignes" placeholder="Points clés à rappeler au client"></textarea></label>
       <div class="pied">
@@ -100,7 +104,7 @@
           <span class="vignette" style="background-image:url('${txt(e.image)}')"></span>
           <span class="corps">
             <strong>${txt(e.nom)}</strong>
-            <span>${pastille(e.categorie)}</span>
+            <span>${pastille(e.categorie)}${(e.secondaires || []).length ? ` <small class="meta">+ ${txt(e.secondaires.join(", "))}</small>` : ""}</span>
             <span class="meta ${e.video ? "a-video" : ""}">${txt(e.equipement || "—")}</span>
           </span>
         </button>`).join("")
@@ -154,6 +158,7 @@
       document.getElementById("btn-supprimer").hidden = !ex;
       form.querySelectorAll(".etat-envoi").forEach(el => el.textContent = "");
       if (ex) for (const champ of ["nom", "categorie", "equipement", "image", "image2", "video", "consignes"]) form[champ].value = ex[champ] || "";
+      cochesSecondaires(ex?.secondaires || []);
       apercu();
       fenetre.showModal();
     }
@@ -162,8 +167,19 @@
     form.image2.addEventListener("input", apercu);
     form.video.addEventListener("change", apercu);
 
+    // Cases à cocher des muscles secondaires (tous les groupes sauf Cardio et le groupe principal)
+    function cochesSecondaires(coches) {
+      const principal = form.categorie.value;
+      document.getElementById("choix-secondaires").innerHTML = CATEGORIES.filter(c => !["Cardio", "Autre", principal].includes(c))
+        .map(c => `<label><input type="checkbox" value="${c}" ${coches.includes(c) ? "checked" : ""}> ${c}</label>`).join("");
+    }
+    form.categorie.addEventListener("change", () => cochesSecondaires(
+      [...document.querySelectorAll("#choix-secondaires input:checked")].map(i => i.value)));
+
     form.addEventListener("submit", () => {
       const valeurs = Object.fromEntries(new FormData(form));
+      valeurs.secondaires = [...document.querySelectorAll("#choix-secondaires input:checked")].map(i => i.value)
+        .filter(c => c !== valeurs.categorie);
       if (enEdition) Object.assign(enEdition, valeurs);
       else db.exercices.push({ id: Donnees.nouvelId("ex"), ...valeurs });
       enregistrer(); afficherGrille();

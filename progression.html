@@ -40,7 +40,8 @@
           <button class="icone" id="sem-apres" type="button" aria-label="Semaine suivante">›</button>
         </div>
       </div>
-      <p class="meta">Pour chaque groupe : nombre de séries faites et poids total levé (poids × répétitions) pendant la semaine. Cardio non compté.</p>
+      <p class="meta">Pour chaque groupe : nombre de séries faites et poids total levé (poids × répétitions) pendant la semaine.
+        Un exercice qui travaille aussi un autre groupe compte pour les deux (ex. rows et tractions pour les biceps). Cardio non compté.</p>
       <div id="groupes-semaine"></div>
     </section>
 
@@ -170,24 +171,30 @@
       document.getElementById("sem-apres").disabled = i === semaines.length - 1;
       titre.textContent = "Semaine du " + dateLisible(semaineChoisie);
 
-      // Additionner par groupe
+      // Additionner par groupe. Un exercice compte pour son groupe principal ET ses groupes secondaires
+      // (ex. un row compte pour le Dos et pour les Biceps). Le total, lui, compte chaque série une seule fois.
       const groupes = {};
+      let totalSeries = 0, totalVolume = 0;
       for (const s of seancesDuClient(clientId)) {
         if (lundiDe(s.date) !== semaineChoisie) continue;
         for (const x of s.exercices) {
-          const cat = trouverExercice(x.exerciceId)?.categorie || "Autre";
+          const ex = trouverExercice(x.exerciceId);
+          const cat = ex?.categorie || "Autre";
           if (cat === "Cardio") continue;
-          const g = groupes[cat] ||= { nom: cat, series: 0, volume: 0 };
-          g.series += x.series.length;
-          g.volume += volume(x.series);
+          totalSeries += x.series.length;
+          totalVolume += volume(x.series);
+          for (const nom of new Set([cat, ...(ex?.secondaires || [])])) {
+            const g = groupes[nom] ||= { nom, series: 0, volume: 0, viaSecondaire: 0 };
+            g.series += x.series.length;
+            g.volume += volume(x.series);
+            if (nom !== cat) g.viaSecondaire += x.series.length;
+          }
         }
       }
       const lignes = Object.values(groupes).sort((a, b) => b.series - a.series || b.volume - a.volume);
       if (!lignes.length) { zone.innerHTML = `<div class="vide">Aucune série de musculation cette semaine.</div>`; return; }
       const maxSeries = Math.max(...lignes.map(g => g.series)) || 1;
       const maxVolume = Math.max(...lignes.map(g => g.volume)) || 1;
-      const totalSeries = lignes.reduce((t, g) => t + g.series, 0);
-      const totalVolume = lignes.reduce((t, g) => t + g.volume, 0);
       const barre = (valeur, max, texte, aide) => `
         <div class="gm-barre" title="${aide}">
           <span class="gm-rempli" style="--r:${valeur > 0 ? Math.max(0.02, valeur / max) : 0}"></span>
@@ -200,7 +207,7 @@
           </div>
           ${lignes.map(g => `
           <div class="gm-ligne" role="row">
-            <span class="gm-nom" role="cell">${pastille(g.nom)}</span>
+            <span class="gm-nom" role="cell">${pastille(g.nom)}${g.viaSecondaire ? `<small class="gm-note">dont ${g.viaSecondaire} en muscle secondaire</small>` : ""}</span>
             <span role="cell">${barre(g.series, maxSeries, g.series, `${g.nom} : ${g.series} séries`)}</span>
             <span role="cell">${barre(g.volume, maxVolume, nombre(g.volume), `${g.nom} : ${nombre(g.volume)} lb levées`)}</span>
           </div>`).join("")}
