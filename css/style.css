@@ -474,3 +474,7 @@ fieldset.secondaires legend { font-weight: 600; font-size: .9rem; padding: 0 4px
 #choix-secondaires input { width: auto; margin: 0; }
 .gm-nom { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .gm-note { color: var(--gris); font-size: .75rem; }
+@media (max-width: 760px) {
+  /* Clavier ouvert : la barre du bas disparaît le temps de la saisie */
+  body.clavier-ouvert #menu nav { display: none; }
+}
