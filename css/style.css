@@ -440,14 +440,14 @@ tr.ligne-commentaire ul { padding-left: 18px; }
    2. Rien ne peut dépasser en largeur : sinon le téléphone dézoome et la barre se retrouve au milieu.
    3. Champs en 16 px : sinon l'iPhone zoome tout seul quand on touche un champ, et la barre flotte. */
 @media (max-width: 760px) {
-  html, body { overflow-x: clip; }
   #menu { position: relative; }
   #menu nav {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto;
     z-index: 20; transform: translateZ(0);
   }
   input, select, textarea, .mini input, .photo-bloc input[type=url] { font-size: 16px; }
-  main { overflow-wrap: anywhere; }
+  /* Les longs liens passent à la ligne (sans toucher aux tableaux) */
+  p, li, .consigne, .ligne-commentaire td { overflow-wrap: anywhere; }
 }
 
 /* ---------- Semaine par groupe musculaire (Progression) ---------- */
@@ -477,4 +477,25 @@ fieldset.secondaires legend { font-weight: 600; font-size: .9rem; padding: 0 4px
 @media (max-width: 760px) {
   /* Clavier ouvert : la barre du bas disparaît le temps de la saisie */
   body.clavier-ouvert #menu nav { display: none; }
+}
+
+/* ---------- Séances récentes sur téléphone : une carte par séance ---------- */
+@media (max-width: 640px) {
+  #recentes thead { display: none; }
+  #recentes tbody tr:not(.ligne-commentaire) {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px;
+    padding: 12px 0; border-top: 1px solid var(--ligne);
+  }
+  #recentes tbody tr:first-child { border-top: 0; }
+  #recentes td { border: 0; padding: 0; text-align: left; white-space: normal; }
+  #recentes td[data-label="Date"] { grid-column: 1 / 2; font-weight: 600; }
+  #recentes td[data-label="Entraînement"] { grid-column: 2 / 4; font-weight: 600; }
+  #recentes td[data-label="Exercices"]::before,
+  #recentes td[data-label="Cardio"]::before,
+  #recentes td[data-label="Volume"]::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--gris); }
+  #recentes td[data-label="Cardio"]::after { content: " min"; }
+  #recentes td[data-label="Volume"]::after { content: " lb"; }
+  #recentes td.actions-seance { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 4px; }
+  #recentes tr.ligne-commentaire { display: block; }
+  #recentes tr.ligne-commentaire td { display: block; padding: 8px 10px; border-radius: 6px; }
 }

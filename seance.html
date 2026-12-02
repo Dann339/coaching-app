@@ -401,10 +401,11 @@
       document.getElementById("recentes").innerHTML = seances.length ? `
         <thead><tr><th>Date</th><th>Entraînement</th><th>Exercices</th><th>Cardio (min)</th><th>Volume (lb)</th><th></th></tr></thead>
         <tbody>${seances.map(s => `<tr>
-          <td>${dateLisible(s.date)}</td><td>${txt(s.entrainement)}</td><td>${s.exercices.length}</td>
-          <td>${s.cardio.reduce((t, c) => t + (Number(c.minutes) || 0), 0)}</td>
-          <td>${nombre(s.exercices.reduce((t, x) => t + volume(x.series), 0))}</td>
-          <td style="white-space:nowrap">
+          <td data-label="Date">${dateLisible(s.date)}</td><td data-label="Entraînement">${txt(s.entrainement)}</td>
+          <td data-label="Exercices">${s.exercices.length}</td>
+          <td data-label="Cardio">${s.cardio.reduce((t, c) => t + (Number(c.minutes) || 0), 0)}</td>
+          <td data-label="Volume">${nombre(s.exercices.reduce((t, x) => t + volume(x.series), 0))}</td>
+          <td class="actions-seance" style="white-space:nowrap">
             <button class="petit" data-copier="${s.id}" title="Nouvelle séance avec les mêmes exercices et valeurs">Copier</button>
             <button class="petit" data-modifier="${s.id}">Modifier</button>
             <button class="icone danger" data-supprimer="${s.id}" aria-label="Supprimer la séance">✕</button></td></tr>
