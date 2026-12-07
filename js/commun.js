@@ -227,3 +227,36 @@ function tempsMax(series) { return series.reduce((m, s) => Math.max(m, Number(s.
   document.addEventListener("focusout", () => setTimeout(mettreAJour, 150));
   if (window.visualViewport) window.visualViewport.addEventListener("resize", mettreAJour);
 })();
+
+// ---------- Supersets ----------
+// Un exercice marqué « superset: true » s'enchaîne avec celui juste avant : ils forment un même bloc.
+// Renvoie, pour chaque exercice de la liste, son numéro (« 3 » ou « 2A », « 2B »…) et sa place dans le bloc.
+function etiquettesExercices(liste) {
+  const blocs = [];
+  liste.forEach((x, i) => {
+    if (i > 0 && x?.superset) blocs[blocs.length - 1].push(i);
+    else blocs.push([i]);
+  });
+  const res = [];
+  blocs.forEach((bloc, b) => bloc.forEach((i, k) => {
+    res[i] = {
+      numero: bloc.length > 1 ? `${b + 1}${String.fromCharCode(65 + k)}` : `${b + 1}`,
+      enSuperset: bloc.length > 1,
+      debut: k === 0,
+      fin: k === bloc.length - 1,
+      taille: bloc.length,
+      lettres: bloc.map((_, n) => `${b + 1}${String.fromCharCode(65 + n)}`),
+    };
+  }));
+  return res;
+}
+// Classes CSS d'un exercice selon sa place dans un superset
+function classesSuperset(e) {
+  if (!e?.enSuperset) return "";
+  return ["superset", e.debut ? "superset-debut" : "", e.fin ? "superset-fin" : ""].join(" ");
+}
+// Petit titre au-dessus du premier exercice d'un superset
+function titreSuperset(e) {
+  if (!e?.enSuperset || !e.debut) return "";
+  return `<div class="titre-superset">${e.taille === 2 ? "Superset" : "Triset"} ${e.lettres.join(" + ")} : enchaîner sans pause, repos après le dernier</div>`;
+}

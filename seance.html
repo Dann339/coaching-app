@@ -102,6 +102,7 @@
       return {
         exerciceId: x.exerciceId,
         mode: x.mode || "reps",
+        superset: !!x.superset,
         cible: { series: x.series, reps: x.reps, mode: x.mode, tempo: x.tempo, rir: x.rir, repos: x.repos, consignes: x.consignes },
         series: Array.from({ length: nb }, () => serieVide()),
         commentaire: "",
@@ -133,7 +134,7 @@
         entrainementIndex: selectEntrainement.value,
         exercices: s.exercices.map(x => {
           const cible = w?.exercices.find(p => p.exerciceId === x.exerciceId) || {};
-          return { exerciceId: x.exerciceId, mode: x.mode || cible.mode || "reps", commentaire: x.commentaire || "",
+          return { exerciceId: x.exerciceId, mode: x.mode || cible.mode || "reps", commentaire: x.commentaire || "", superset: !!x.superset,
             cible: { ...cible }, series: x.series.map(r => ({ ...serieVide(), ...r })) };
         }),
         cardio: [...s.cardio.map(c => ({ ...c })), { activite: "", minutes: "" }],
@@ -158,7 +159,7 @@
       </tr>`;
     }
 
-    function carteExercice(x, i) {
+    function carteExercice(x, i, et) {
       const ex = trouverExercice(x.exerciceId);
       if (!ex) return "";
       const avant = dernieresSeries(ex.id);
@@ -166,11 +167,12 @@
       const ajoute = !c.series && !c.reps;
       const enTemps = x.mode === "temps";
       return `
-      <section class="carte ex-seance">
+      ${titreSuperset(et)}
+      <section class="carte ex-seance ${classesSuperset(et)}">
         <div class="ex-seance-tete">
           ${ex.image ? `<img src="${txt(ex.image)}" alt="">` : ""}
           <div style="flex:1">
-            <h3 style="margin:0">${i + 1}. ${txt(ex.nom)}</h3>
+            <h3 style="margin:0">${et ? et.numero : i + 1}. ${txt(ex.nom)}</h3>
             ${ajoute ? `<p class="consigne">Ajouté pour cette séance</p>` : `
               <div class="cible">${cibleTexte(c)}</div>
               ${detailsExercice(c)}
@@ -220,7 +222,7 @@
       zone.innerHTML = `
         ${enEdition ? `<p class="bandeau-demo">Tu modifies une séance déjà enregistrée.
           <button class="petit" data-action="annuler-modif">Annuler et commencer une nouvelle séance</button></p>` : ""}
-        ${brouillon.exercices.map(carteExercice).join("") || `<div class="vide" style="margin-bottom:14px">${libre
+        ${(() => { const etiquettes = etiquettesExercices(brouillon.exercices); return brouillon.exercices.map((x, i) => carteExercice(x, i, etiquettes[i])).join(""); })() || `<div class="vide" style="margin-bottom:14px">${libre
           ? "Séance libre : ajoute tes exercices ci-dessous. Pour chaque série, note le poids et les répétitions (ou le temps)."
           : "Aucun exercice dans cette séance."}</div>`}
 
@@ -333,6 +335,7 @@
           ? { poids: s.poids, temps: s.temps }
           : { poids: s.poids, reps: s.reps });
         const ligne = { exerciceId: x.exerciceId, series };
+        if (x.superset) ligne.superset = true;
         if (enTemps) ligne.mode = "temps";
         if ((x.commentaire || "").trim()) ligne.commentaire = x.commentaire.trim();
         return ligne;
@@ -362,7 +365,8 @@
         w.exercices = brouillon.exercices.map(x => {
           const existant = w.exercices.find(p => p.exerciceId === x.exerciceId);
           const c = x.cible || {};
-          return existant || { exerciceId: x.exerciceId, mode: x.mode === "temps" ? "temps" : undefined,
+          if (existant) return { ...existant, superset: !!x.superset };
+          return { exerciceId: x.exerciceId, superset: !!x.superset, mode: x.mode === "temps" ? "temps" : undefined,
             series: c.series || String(x.series.length || 3), reps: c.reps || (x.mode === "temps" ? "30" : "10-12"),
             tempo: c.tempo || "", rir: c.rir || "", repos: c.repos || "", consignes: c.consignes || "" };
         });

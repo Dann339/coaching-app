@@ -129,11 +129,13 @@
         </div>
         <div class="ligne-ex ligne-titres"><span></span><span></span><span>Exercice</span>
           <span>Séries</span><span>Reps / temps</span><span>Tempo</span><span>RIR</span><span>Repos</span><span></span></div>
-        ${w.exercices.map((x, j) => {
+        ${(() => { const etiquettes = etiquettesExercices(w.exercices); return w.exercices.map((x, j) => {
           const ex = trouverExercice(x.exerciceId);
+          const et = etiquettes[j];
           return `
-          <div class="ligne-ex" data-x="${j}">
-            <span class="rang">${j + 1}</span>
+          ${titreSuperset(et)}
+          <div class="ligne-ex ${classesSuperset(et)}" data-x="${j}">
+            <span class="rang">${et.numero}</span>
             ${ex?.image
               ? `<img class="photo-ex" src="${txt(ex.image)}" alt="" loading="lazy">`
               : `<span class="photo-ex vide-photo" style="--c:${COULEURS_CATEGORIE[ex?.categorie] || "#5b6470"}">${ex ? txt(ex.nom[0]) : "?"}</span>`}
@@ -150,7 +152,7 @@
                 <option value="reps" ${estEnTemps(x) ? "" : "selected"}>Reps</option>
                 <option value="temps" ${estEnTemps(x) ? "selected" : ""}>Temps</option>
               </select>
-              <input value="${txt(x.consignes)}" data-champ="consignes" aria-label="Consignes" placeholder="Autres consignes : superset, position, machine…">
+              <input value="${txt(x.consignes)}" data-champ="consignes" aria-label="Consignes" placeholder="Autres consignes : position, machine, prise…">
             </span>
             <span class="boutons-ligne">
               <button class="icone" data-action="monter" aria-label="Monter">↑</button>
@@ -158,9 +160,11 @@
               <button class="icone danger" data-action="retirer" aria-label="Retirer">✕</button>
               <button class="petit mini-bouton" data-action="copier" title="Copier séries, reps, tempo, RIR et repos">Copier</button>
               <button class="petit mini-bouton" data-action="coller" ${copie ? "" : "disabled"} title="Coller les valeurs copiées">Coller</button>
+              ${j > 0 ? `<button class="petit bouton-superset" data-action="superset" aria-pressed="${!!x.superset}"
+                title="Enchaîner cet exercice avec celui du dessus (superset)">${x.superset ? "✓ Superset" : "+ Superset"}</button>` : ""}
             </span>
           </div>`;
-        }).join("")}
+        }).join(""); })()}
         <div style="margin-top:10px"><button class="petit" data-action="ajouter-exercice">Ajouter un exercice</button></div>
       </section>`;
     }
@@ -204,7 +208,16 @@
       switch (bouton.dataset.action) {
         case "ajouter-exercice":
           w.exercices.push({ exerciceId: "", series: "3", reps: "10-12", tempo: "", rir: "", repos: "", consignes: "" }); break;
-        case "retirer": w.exercices.splice(j, 1); break;
+        case "retirer":
+          // Si on retire le 1er d'un superset, le suivant devient le début du bloc
+          if (w.exercices[j + 1]?.superset && !w.exercices[j].superset) w.exercices[j + 1].superset = false;
+          w.exercices.splice(j, 1);
+          if (w.exercices[0]) w.exercices[0].superset = false;
+          break;
+        case "superset":
+          w.exercices[j].superset = !w.exercices[j].superset;
+          message(w.exercices[j].superset ? "En superset avec l'exercice du dessus" : "Superset retiré");
+          break;
         case "copier": {
           const x = w.exercices[j];
           garderCopie({ ...Object.fromEntries(CHAMPS_COPIES.map(c => [c, x[c] ?? ""])), source: trouverExercice(x.exerciceId)?.nom || "" });
@@ -222,6 +235,7 @@
           if (!confirm("Supprimer « " + w.nom + " » ?")) return;
           prog.entrainements.splice(carte.dataset.w, 1); break;
       }
+      if (w?.exercices[0]) w.exercices[0].superset = false; // le 1er exercice ne peut pas être lié au-dessus
       enregistrer(); afficher();
       if (bouton.dataset.action === "ajouter-exercice") {
         const champs = zone.querySelectorAll(`[data-w="${carte.dataset.w}"] [data-champ="exercice"]`);

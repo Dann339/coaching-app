@@ -64,6 +64,9 @@
     }
     table.cibles td { font-weight: 700; text-align: center; padding: 4px 6px; font-size: 13px; }
     .lien-video { font-size: 11px; }
+    .ex.superset { border-left: 4px solid #e0a400; padding-left: 12px; border-bottom-style: dashed; }
+    .ex.superset-fin { border-bottom-style: solid; }
+    .titre-superset { margin-top: 10px; font-size: 12px; font-weight: 600; color: #8a6400; }
 
     .nutrition h2 { font-family: var(--titres); font-size: 22px; margin: 0 0 6px; }
     .nutrition table.cibles { width: auto; min-width: 60%; }
@@ -154,13 +157,15 @@
       return prog.entrainements.filter(w => w.exercices.length).map(w => `
         <section class="bloc-entrainement">
           <h2>${txt(w.nom)}</h2>
-          ${w.exercices.map((x, i) => {
+          ${(() => { const etiquettes = etiquettesExercices(w.exercices); return w.exercices.map((x, i) => {
             const ex = trouverExercice(x.exerciceId);
             if (!ex) return "";
+            const et = etiquettes[i];
             return `
-            <div class="ex">
+            ${titreSuperset(et)}
+            <div class="ex ${classesSuperset(et)}">
               <div>
-                <div class="ex-nom">${i + 1} - ${txt(ex.nom)}</div>
+                <div class="ex-nom">${et.numero} - ${txt(ex.nom)}</div>
                 ${photos(ex)}
               </div>
               <div class="ex-texte">
@@ -170,7 +175,7 @@
                 ${ex.video ? `<p class="lien-video" style="margin-top:6px">Vidéo : <a href="${txt(ex.video)}">${txt(ex.video)}</a></p>` : ""}
               </div>
             </div>`;
-          }).join("")}
+          }).join(""); })()}
         </section>`).join("");
     }
 

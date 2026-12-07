@@ -97,15 +97,17 @@
           <div class="barre-outils" style="justify-content:space-between;margin-bottom:12px">
             <h2 style="margin:0">${txt(w.nom)}</h2>
             <a class="bouton principal" href="seance.html${code}&entrainement=${cle}">Commencer cette séance</a>
-          </div>` + w.exercices.map((x, i) => {
+          </div>` + (() => { const etiquettes = etiquettesExercices(w.exercices); return w.exercices.map((x, i) => {
           const ex = trouverExercice(x.exerciceId);
           if (!ex) return "";
+          const et = etiquettes[i];
           return `
-          <section class="carte ex-seance">
+          ${titreSuperset(et)}
+          <section class="carte ex-seance ${classesSuperset(et)}">
             <div class="ex-seance-tete">
               ${ex.image ? `<img src="${txt(ex.image)}" alt="">` : ""}
               <div style="flex:1">
-                <h3 style="margin:0">${i + 1}. ${txt(ex.nom)}</h3>
+                <h3 style="margin:0">${et.numero}. ${txt(ex.nom)}</h3>
                 <div class="cible">${cibleTexte(x)}</div>
                 ${detailsExercice(x)}
                 ${x.consignes ? `<p class="consigne">${txt(x.consignes)}</p>` : ""}
@@ -114,7 +116,7 @@
             </div>
             ${blocVideo(ex.video)}
           </section>`;
-        }).join("");
+        }).join(""); })();
       }
 
       document.querySelector(".filtres").onclick = e => {

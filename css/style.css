@@ -499,3 +499,18 @@ fieldset.secondaires legend { font-weight: 600; font-size: .9rem; padding: 0 4px
   #recentes tr.ligne-commentaire { display: block; }
   #recentes tr.ligne-commentaire td { display: block; padding: 8px 10px; border-radius: 6px; }
 }
+
+/* ---------- Supersets : exercices enchaînés dans un même bloc ---------- */
+.titre-superset {
+  margin: 14px 0 4px; padding: 4px 10px; font-size: .85rem; font-weight: 600;
+  color: #6b4a00; background: #fdf3d8; border-left: 4px solid #e0a400; border-radius: 4px 4px 0 0;
+}
+.ligne-ex.superset { border-left: 4px solid #e0a400; padding-left: 8px; background: #fffbf0; }
+.ligne-ex.superset:not(.superset-debut) { border-top-style: dashed; }
+.ex-seance.superset { border-left: 4px solid #e0a400; }
+.ex-seance.superset:not(.superset-fin) { margin-bottom: 4px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.ex-seance.superset:not(.superset-debut) { border-top-left-radius: 0; border-top-right-radius: 0; }
+.ex-seance.superset-debut { border-top-left-radius: 0; }
+.bouton-superset { width: 104px; min-height: 26px; padding: 2px 6px; font-size: .75rem; justify-content: center; }
+.bouton-superset[aria-pressed="true"] { background: #fdf3d8; border-color: #e0a400; color: #6b4a00; }
+@media (max-width: 760px) { .bouton-superset { width: auto; } }
