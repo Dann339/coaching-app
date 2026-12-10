@@ -211,22 +211,8 @@ function serieTexte(s) {
 }
 function tempsMax(series) { return series.reduce((m, s) => Math.max(m, Number(s.temps) || 0), 0); }
 
-// ---------- Téléphone : cacher la barre du bas quand le clavier est ouvert ----------
-// Sur iPhone surtout, quand le clavier est ouvert (pour taper un poids, des reps, un commentaire),
-// une barre fixée en bas se retrouve au milieu de l'écran et suit le défilement.
-// On la cache donc pendant la saisie, et elle revient dès qu'on ferme le clavier.
-(function () {
-  const champTexte = el => el && el.matches &&
-    el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]), textarea, select, [contenteditable="true"]');
-  const mettreAJour = () => {
-    const vv = window.visualViewport;
-    const clavierVisible = vv ? vv.height < window.innerHeight * 0.8 : false;
-    document.body.classList.toggle("clavier-ouvert", champTexte(document.activeElement) || clavierVisible);
-  };
-  document.addEventListener("focusin", mettreAJour);
-  document.addEventListener("focusout", () => setTimeout(mettreAJour, 150));
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", mettreAJour);
-})();
+// (Téléphone : le menu est maintenant en haut de la page, sans position fixe.
+//  Les barres fixées en bas faisaient sauter l'écran sur iPhone pendant la saisie.)
 
 // ---------- Supersets ----------
 // Un exercice marqué « superset: true » s'enchaîne avec celui juste avant : ils forment un même bloc.
