@@ -207,6 +207,45 @@
       </section>`;
     }
 
+    // ---------- Séance en cours gardée sur l'appareil ----------
+    // Tout ce qui est tapé est gardé dans ce navigateur. Si la page est rechargée ou fermée
+    // par accident, la séance revient telle quelle. Elle est effacée une fois enregistrée.
+    const cleBrouillon = () => "coachplan-seance-en-cours-" + clientId;
+    let infoRetrouvee = null; // date/heure de la séance retrouvée, pour le bandeau
+
+    function brouillonCommence(b) {
+      if (!b) return false;
+      return b.exercices.some(x => x.series.some(serieRemplie) || (x.commentaire || "").trim())
+        || (b.notes || "").trim() !== ""
+        || b.cardio.some(c => (c.activite || "").trim() || c.minutes);
+    }
+    function garderBrouillon() {
+      try {
+        if (!clientId) return;
+        if (brouillonCommence(brouillon)) {
+          localStorage.setItem(cleBrouillon(), JSON.stringify({
+            brouillon, date: champDate.value, entrainement: selectEntrainement.value, gardeLe: Date.now(),
+          }));
+        } else localStorage.removeItem(cleBrouillon());
+      } catch (e) { /* stockage indisponible : on continue sans */ }
+    }
+    function oublierBrouillon() {
+      try { localStorage.removeItem(cleBrouillon()); } catch (e) { }
+      infoRetrouvee = null;
+    }
+    // Au chargement : reprendre une séance commencée (moins de 3 jours)
+    function reprendreBrouillon() {
+      try {
+        const garde = JSON.parse(localStorage.getItem(cleBrouillon()) || "null");
+        if (!garde || !garde.brouillon || Date.now() - garde.gardeLe > 3 * 864e5) { oublierBrouillon(); return; }
+        if ([...selectEntrainement.options].some(o => o.value === garde.entrainement)) selectEntrainement.value = garde.entrainement;
+        brouillon = garde.brouillon;
+        champDate.value = garde.date || aujourdhui();
+        infoRetrouvee = new Date(garde.gardeLe).toLocaleString("fr-CA", { weekday: "long", hour: "2-digit", minute: "2-digit" });
+      } catch (e) { oublierBrouillon(); }
+    }
+    champDate.addEventListener("change", garderBrouillon);
+
     function afficher() {
       const prog = programmeDuClient(clientId);
       if (!brouillon) nouveauBrouillon();
@@ -220,6 +259,8 @@
         .filter(id => trouverExercice(id) && !brouillon.exercices.some(x => x.exerciceId === id));
 
       zone.innerHTML = `
+        ${infoRetrouvee ? `<p class="bandeau-reprise">Séance en cours retrouvée (dernière saisie : ${txt(infoRetrouvee)}). Tu peux continuer là où tu étais.
+          <button class="petit" data-action="recommencer">Effacer et recommencer</button></p>` : ""}
         ${enEdition ? `<p class="bandeau-demo">Tu modifies une séance déjà enregistrée.
           <button class="petit" data-action="annuler-modif">Annuler et commencer une nouvelle séance</button></p>` : ""}
         ${(() => { const etiquettes = etiquettesExercices(brouillon.exercices); return brouillon.exercices.map((x, i) => carteExercice(x, i, etiquettes[i])).join(""); })() || `<div class="vide" style="margin-bottom:14px">${libre
@@ -261,6 +302,7 @@
 
       document.getElementById("btn-enregistrer").onclick = enregistrerSeance;
       afficherRecentes();
+      garderBrouillon();
     }
 
     // Ce qu'on tape est gardé tout de suite dans le brouillon
@@ -274,6 +316,7 @@
       } else if (t.dataset.commentaire !== undefined) {
         brouillon.exercices[t.dataset.ex].commentaire = t.value;
       } else if (t.id === "notes") brouillon.notes = t.value;
+      garderBrouillon();
     });
 
     zone.addEventListener("change", e => {
@@ -321,7 +364,10 @@
           if (!boite.hidden) boite.querySelector("input").focus();
           return;
         }
-        case "annuler-modif": brouillon = null; break;
+        case "annuler-modif": brouillon = null; oublierBrouillon(); break;
+        case "recommencer":
+          if (!confirm("Effacer tout ce qui a été noté dans cette séance ?")) return;
+          brouillon = null; oublierBrouillon(); break;
         default: return;
       }
       afficher();
@@ -385,6 +431,7 @@
       }
       enregistrer();
       brouillon = null;
+      oublierBrouillon(); // la séance est enregistrée : plus besoin de la copie sur l'appareil
       window.scrollTo({ top: 0 });
       remplirEntrainements();
       afficher();
@@ -433,11 +480,15 @@
       if (commence && !confirm("Changer d'entraînement efface ce que tu as noté. Continuer ?")) {
         selectEntrainement.value = String(brouillon.entrainementIndex); return;
       }
-      brouillon = null; afficher();
+      brouillon = null; infoRetrouvee = null; afficher();
     };
     if (clientId) {
-      selecteurClient(clientId, id => { clientId = id; brouillon = null; afficherMenu("seance"); remplirEntrainements(); afficher(); });
+      selecteurClient(clientId, id => {
+        clientId = id; brouillon = null; infoRetrouvee = null;
+        afficherMenu("seance"); remplirEntrainements(); reprendreBrouillon(); afficher();
+      });
       remplirEntrainements();
+      reprendreBrouillon();
       afficher();
     } else {
       zone.innerHTML = `<div class="vide">Ajoute d'abord un client dans la page Clients.</div>`;
