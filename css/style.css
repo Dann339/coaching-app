@@ -532,3 +532,73 @@ fieldset.secondaires legend { font-weight: 600; font-size: .9rem; padding: 0 4px
 /* Séance en cours retrouvée après un rechargement */
 .bandeau-reprise { background: #e5f4e4; border: 1px solid #9fd09c; border-radius: 8px; padding: 10px 14px; font-size: .95rem; margin-bottom: 16px; }
 .bandeau-reprise button { margin-top: 6px; }
+
+/* ============================================================
+   SÉANCE — version compacte avec outils (déc. 2026)
+   ============================================================ */
+/* En-tête du carnet : sur téléphone, Entraînement et Date côte à côte */
+@media (max-width: 560px) {
+  .choix-seance { display: grid; grid-template-columns: 3fr 2fr; gap: 8px 10px; }
+  .choix-seance #choix-client { grid-column: 1 / -1; }
+  .choix-seance #choix-client:empty { display: none; }
+  .choix-seance .champ-inline { font-size: .9rem; }
+}
+
+/* Barre de progression de la séance */
+.progression-seance { background: var(--papier); border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 10px 14px 12px; margin-bottom: 14px; }
+.progression-texte { display: flex; justify-content: space-between; gap: 10px; font-size: .95rem; margin-bottom: 6px; }
+.progression-texte span { color: var(--gris); white-space: nowrap; }
+.progression-barre { height: 8px; background: #e6e9eb; border-radius: 4px; overflow: hidden; }
+.progression-barre i { display: block; height: 100%; background: var(--succes); border-radius: 4px; transition: width .3s; }
+
+/* Carte d'exercice */
+.ex-seance-titre { flex: 1; min-width: 0; }
+.ex-seance-titre h3 { margin: 0; }
+.ligne-cible { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 2px 0 0; }
+.ligne-cible b { font-family: var(--titres); font-size: 1.15rem; font-weight: 600; margin-right: 2px; }
+.ligne-cible span { background: #eef0f1; border-radius: 4px; padding: 0 6px; font-size: .8rem; font-weight: 600; color: #3a4450; }
+.compte-series { flex: none; font-family: var(--titres); font-weight: 600; font-size: 1rem; color: var(--gris);
+  background: #eef0f1; border-radius: 999px; padding: 2px 10px; }
+.compte-series.fini { background: var(--hausse); color: var(--succes); }
+@media (max-width: 560px) { .ex-seance-tete img { width: 56px; height: 42px; } .ex-seance-tete { gap: 10px; } }
+
+/* Tableau des séries : Série | Avant | Poids | Reps | Fait */
+.series th.col-coche { text-align: center; }
+.series td:nth-child(2).precedent { white-space: normal; font-size: .85rem; line-height: 1.2; width: 70px; }
+.series td:last-child { width: 48px; text-align: center; }
+.series input { width: 100%; }
+.series tr.faite td { background: var(--hausse); }
+.series tr.faite input { border-color: #9fd09c; }
+.coche { width: 42px; min-height: 42px; padding: 0; justify-content: center; font-size: 1.2rem; font-weight: 700;
+  color: #9aa3ab; border-radius: 8px; }
+.coche[aria-pressed="true"] { background: var(--succes); border-color: var(--succes); color: #fff; }
+@media (max-width: 560px) {
+  .series th, .series td { padding-left: 3px; padding-right: 3px; }
+  .series td:first-child { width: 26px; }
+  .series td:nth-child(2).precedent { width: 58px; }
+}
+
+/* Boutons sous les séries */
+.actions-ex { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-top: 8px; }
+.actions-ex .bouton, .actions-ex button { width: auto; }
+.options-ex { display: contents; }
+.options-ex summary { list-style: none; cursor: pointer; }
+.options-ex summary::-webkit-details-marker { display: none; }
+.options-ex[open] summary { background: #eef0f1; }
+.options-ex-liste { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #f6f7f8;
+  border: 1px solid var(--ligne); border-radius: 8px; }
+.options-ex-liste .champ-inline { width: auto; }
+
+/* Minuterie de repos */
+.minuterie { margin-top: 10px; background: var(--caoutchouc); color: #fff; border-radius: var(--rayon); padding: 10px 14px 12px; }
+.minuterie-haut { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.minuterie-etiquette { font-weight: 600; }
+.minuterie-temps { font-family: var(--titres); font-size: 2.2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.minuterie-barre { height: 6px; background: rgba(255,255,255,.2); border-radius: 3px; overflow: hidden; margin: 8px 0 10px; }
+.minuterie-barre i { display: block; height: 100%; width: 100%; background: #fff; }
+.minuterie-boutons { display: flex; gap: 6px; }
+.minuterie-boutons button { flex: 1; background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
+.minuterie.terminee { background: var(--succes); }
+.minuterie.terminee .minuterie-barre { display: none; }
+/* Sur grand écran, le tableau des séries et la minuterie restent compacts */
+@media (min-width: 761px) { .ex-seance .series, .minuterie { max-width: 560px; } }

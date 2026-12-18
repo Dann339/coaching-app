@@ -15,9 +15,9 @@
     <div class="entete">
       <div>
         <h1 id="titre-page">Nouvelle séance</h1>
-        <p class="sous-titre">Les exercices viennent du programme. Tu peux les changer pour cette séance.</p>
+        <p class="sous-titre" id="sous-titre-seance">Les exercices viennent du programme. Tu peux les changer pour cette séance.</p>
       </div>
-      <div class="barre-outils">
+      <div class="barre-outils choix-seance">
         <span id="choix-client"></span>
         <label class="champ-inline">Entraînement <select id="select-entrainement"></select></label>
         <label class="champ-inline">Date <input type="date" id="date-seance" style="width:auto"></label>
@@ -148,15 +148,137 @@
 
     function ligneSerie(i, k, serie, precedent, mode) {
       const enTemps = mode === "temps";
-      return `<tr>
+      return `<tr class="${serie.fait ? "faite" : ""}">
         <td>${k + 1}</td>
+        <td class="precedent">${serieTexte(precedent)}</td>
         <td><input type="number" inputmode="decimal" step="0.5" min="0" data-ex="${i}" data-serie="${k}" data-champ="poids"
              value="${serie.poids ?? ""}" aria-label="Poids série ${k + 1}"></td>
         <td><input type="number" inputmode="numeric" step="1" min="0" data-ex="${i}" data-serie="${k}" data-champ="${enTemps ? "temps" : "reps"}"
              value="${(enTemps ? serie.temps : serie.reps) ?? ""}" aria-label="${enTemps ? "Temps en secondes" : "Reps"} série ${k + 1}"></td>
-        <td class="precedent">${serieTexte(precedent)}</td>
-        <td><button class="icone" data-action="retirer-serie" data-ex="${i}" data-serie="${k}" aria-label="Retirer la série ${k + 1}">−</button></td>
+        <td><button class="coche" data-action="fait" data-ex="${i}" data-serie="${k}" aria-pressed="${!!serie.fait}"
+             aria-label="Série ${k + 1} terminée">✓</button></td>
       </tr>`;
+    }
+
+    // ---------- Progression dans la séance ----------
+    // Une série compte comme faite si elle est cochée ou si ses reps (ou son temps) sont notés
+    function serieFaite(s) { return !!s.fait || s.reps != null || s.temps != null; }
+    function exerciceFini(x) { return x.series.length > 0 && x.series.every(serieFaite); }
+    function htmlProgression() {
+      const liste = brouillon.exercices;
+      if (!liste.length) return "";
+      const total = liste.reduce((t, x) => t + x.series.length, 0);
+      const faites = liste.reduce((t, x) => t + x.series.filter(serieFaite).length, 0);
+      const courant = liste.findIndex(x => !exerciceFini(x));
+      const texte = courant === -1 ? "Tout est fait. Enregistre ta séance en bas de la page."
+        : `Exercice ${courant + 1} sur ${liste.length}`;
+      const pct = total ? Math.round(faites / total * 100) : 0;
+      return `<div class="progression-texte"><b>${texte}</b><span>${faites} / ${total} séries</span></div>
+        <div class="progression-barre" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${faites}"
+          aria-label="Séries faites"><i style="width:${pct}%"></i></div>`;
+    }
+    function mettreAJourProgression() {
+      const boite = document.getElementById("progression-seance");
+      if (boite) boite.innerHTML = htmlProgression();
+      brouillon.exercices.forEach((x, i) => {
+        const compte = zone.querySelector(`[data-compte="${i}"]`);
+        if (compte) {
+          compte.textContent = `${x.series.filter(serieFaite).length}/${x.series.length}`;
+          compte.classList.toggle("fini", exerciceFini(x));
+        }
+      });
+    }
+
+    // ---------- Minuterie de repos ----------
+    // « 90 s », « 90 », « 1 min 30 », « 1:30 », « 2 min », « 2-3 min » → secondes (2 min et moins de 6 = minutes)
+    function secondesRepos(texte) {
+      const t = String(texte || "").toLowerCase().replace(",", ".");
+      let m = t.match(/(\d+)\s*:\s*(\d{1,2})/);
+      if (m) return Number(m[1]) * 60 + Number(m[2]);
+      m = t.match(/(\d+(?:\.\d+)?)\s*(?:-\s*\d+(?:\.\d+)?\s*)?(?:min|m\b|')\s*(\d+)?/);
+      if (m) return Math.round(Number(m[1]) * 60 + Number(m[2] || 0));
+      m = t.match(/\d+/);
+      if (m) { const n = Number(m[0]); return n <= 5 ? n * 60 : n; }
+      return 0;
+    }
+    const REPOS_PAR_DEFAUT = 90;
+    let minuterie = null;      // { ex, fin, total, terminee }
+    let tic = null;
+    let son = null;            // contexte audio, créé au toucher (obligatoire sur iPhone)
+
+    function preparerSon() {
+      try {
+        son = son || new (window.AudioContext || window.webkitAudioContext)();
+        if (son.state === "suspended") son.resume();
+      } catch (e) { son = null; }
+    }
+    function bip() {
+      try {
+        if (son) [0, 0.25, 0.5].forEach(d => {
+          const o = son.createOscillator(), g = son.createGain();
+          o.frequency.value = 880; o.connect(g); g.connect(son.destination);
+          const t0 = son.currentTime + d;
+          g.gain.setValueAtTime(0.25, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+          o.start(t0); o.stop(t0 + 0.2);
+        });
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      } catch (e) { }
+    }
+    function formatTemps(sec) {
+      const s = Math.max(0, Math.ceil(sec));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }
+    function htmlMinuterie(i) {
+      if (!minuterie || minuterie.ex !== i) return "";
+      return `<div class="minuterie${minuterie.terminee ? " terminee" : ""}" id="minuterie" role="timer" aria-live="off">
+        <div class="minuterie-haut">
+          <span class="minuterie-etiquette">${minuterie.terminee ? "Repos terminé, prochaine série !" : "Repos"}</span>
+          <span class="minuterie-temps" id="minuterie-temps">${minuterie.terminee ? "0:00" : formatTemps((minuterie.fin - Date.now()) / 1000)}</span>
+        </div>
+        <div class="minuterie-barre"><i id="minuterie-barre"></i></div>
+        <div class="minuterie-boutons">
+          <button class="petit" data-action="repos-moins">−15 s</button>
+          <button class="petit" data-action="repos-plus">+15 s</button>
+          <button class="petit" data-action="repos-fin">${minuterie.terminee ? "Fermer" : "Passer"}</button>
+        </div>
+      </div>`;
+    }
+    function tourMinuterie() {
+      if (!minuterie) { clearInterval(tic); tic = null; return; }
+      const reste = (minuterie.fin - Date.now()) / 1000;
+      if (!minuterie.terminee && reste <= 0) {
+        minuterie.terminee = true;
+        bip();
+        const boite = document.getElementById("minuterie");
+        if (boite) boite.outerHTML = htmlMinuterie(minuterie.ex);
+        // La minuterie terminée disparaît seule après 8 secondes
+        const fini = minuterie;
+        setTimeout(() => { if (minuterie === fini) arreterRepos(); }, 8000);
+        return;
+      }
+      if (minuterie.terminee) return;
+      const temps = document.getElementById("minuterie-temps");
+      const barre = document.getElementById("minuterie-barre");
+      if (temps) temps.textContent = formatTemps(reste);
+      if (barre) barre.style.width = `${Math.max(0, Math.min(100, reste / minuterie.total * 100))}%`;
+    }
+    function demarrerRepos(i) {
+      const liste = brouillon.exercices;
+      const et = etiquettesExercices(liste)[i];
+      // Dans un superset : pas de repos entre les exercices du bloc, seulement après le dernier
+      if (et?.enSuperset && !et.fin) {
+        arreterRepos();
+        message(`Enchaîne avec ${et.lettres[et.lettres.indexOf(et.numero) + 1]}, sans pause`);
+        return;
+      }
+      const total = secondesRepos(liste[i].cible?.repos) || REPOS_PAR_DEFAUT;
+      minuterie = { ex: i, fin: Date.now() + total * 1000, total, terminee: false };
+      if (!tic) tic = setInterval(tourMinuterie, 250);
+    }
+    function arreterRepos() {
+      minuterie = null;
+      const boite = document.getElementById("minuterie");
+      if (boite) boite.remove();
     }
 
     function carteExercice(x, i, et) {
@@ -166,37 +288,45 @@
       const c = x.cible || {};
       const ajoute = !c.series && !c.reps;
       const enTemps = x.mode === "temps";
+      const nbFaites = x.series.filter(serieFaite).length;
       return `
       ${titreSuperset(et)}
       <section class="carte ex-seance ${classesSuperset(et)}">
         <div class="ex-seance-tete">
-          ${ex.image ? `<img src="${txt(ex.image)}" alt="">` : ""}
-          <div style="flex:1">
-            <h3 style="margin:0">${et ? et.numero : i + 1}. ${txt(ex.nom)}</h3>
+          ${ex.image ? `<img src="${txt(ex.image)}" alt="" loading="lazy">` : ""}
+          <div class="ex-seance-titre">
+            <h3>${et ? et.numero : i + 1}. ${txt(ex.nom)}</h3>
             ${ajoute ? `<p class="consigne">Ajouté pour cette séance</p>` : `
-              <div class="cible">${cibleTexte(c)}</div>
-              ${detailsExercice(c)}
+              <p class="ligne-cible"><b>${cibleTexte(c)}</b>${[c.tempo && `Tempo ${txt(c.tempo)}`, c.rir && `RIR ${txt(c.rir)}`, c.repos && `Repos ${txt(c.repos)}`]
+                .filter(Boolean).map(m => `<span>${m}</span>`).join("")}</p>
               ${c.consignes ? `<p class="consigne">${txt(c.consignes)}</p>` : ""}`}
           </div>
-          <span class="boutons-ligne">
-            ${ex.video ? `<a class="bouton petit" href="${txt(ex.video)}" target="_blank" rel="noopener">Vidéo</a>` : ""}
-            <button class="icone" data-action="monter" data-ex="${i}" aria-label="Monter">↑</button>
-            <button class="icone" data-action="descendre" data-ex="${i}" aria-label="Descendre">↓</button>
-            <button class="icone danger" data-action="retirer-exercice" data-ex="${i}" aria-label="Retirer ${txt(ex.nom)}">✕</button>
-          </span>
+          <span class="compte-series${exerciceFini(x) ? " fini" : ""}" data-compte="${i}" title="Séries faites">${nbFaites}/${x.series.length}</span>
         </div>
         <table class="series">
-          <thead><tr><th>Série</th><th>Poids (lb)</th><th>${enTemps ? "Temps (s)" : "Reps"}</th><th>Dernière fois</th><th></th></tr></thead>
-          <tbody>${x.series.map((s, k) => ligneSerie(i, k, s, avant[k], x.mode)).join("")}</tbody>
+          <thead><tr><th>Série</th><th>Avant</th><th>Poids (lb)</th><th>${enTemps ? "Temps (s)" : "Reps"}</th><th class="col-coche">Fait</th></tr></thead>
+          <tbody>${x.series.map((s, k) => ligneSerie(i, k, s, avant[k] || null, x.mode)).join("")}</tbody>
         </table>
-        <div class="actions" style="margin-top:6px;align-items:center">
-          <label class="champ-inline" style="font-weight:500">Mesurer en
-            <select data-mode data-ex="${i}" aria-label="Mesurer en répétitions ou en temps">
-              <option value="reps" ${enTemps ? "" : "selected"}>Répétitions</option>
-              <option value="temps" ${enTemps ? "selected" : ""}>Temps (secondes)</option>
-            </select></label>
-          <button class="petit" data-action="ajouter-serie" data-ex="${i}">Ajouter une série</button>
-          <button class="petit" data-action="remplacer" data-ex="${i}">Remplacer l'exercice</button>
+        ${htmlMinuterie(i)}
+        <div class="actions-ex">
+          ${avant.length ? `<button class="petit" data-action="comme-avant" data-ex="${i}">Comme la dernière fois</button>` : ""}
+          <button class="petit" data-action="ajouter-serie" data-ex="${i}">+ Série</button>
+          ${ex.video ? `<a class="bouton petit" href="${txt(ex.video)}" target="_blank" rel="noopener">Vidéo</a>` : ""}
+          <details class="options-ex">
+            <summary class="bouton petit">Plus</summary>
+            <div class="options-ex-liste">
+              ${x.series.length ? `<button class="petit" data-action="retirer-serie" data-ex="${i}" data-serie="${x.series.length - 1}">− Retirer la dernière série</button>` : ""}
+              <button class="petit" data-action="remplacer" data-ex="${i}">Remplacer l'exercice</button>
+              <button class="petit" data-action="monter" data-ex="${i}">↑ Monter</button>
+              <button class="petit" data-action="descendre" data-ex="${i}">↓ Descendre</button>
+              <button class="petit danger" data-action="retirer-exercice" data-ex="${i}">✕ Retirer de la séance</button>
+              ${enModeClient() ? "" : `<label class="champ-inline" style="font-weight:500">Mesurer en
+                <select data-mode data-ex="${i}" aria-label="Mesurer en répétitions ou en temps">
+                  <option value="reps" ${enTemps ? "" : "selected"}>Répétitions</option>
+                  <option value="temps" ${enTemps ? "selected" : ""}>Temps (secondes)</option>
+                </select></label>`}
+            </div>
+          </details>
         </div>
         <input class="commentaire-ex" data-commentaire data-ex="${i}" value="${txt(x.commentaire || "")}"
           placeholder="Commentaire sur cet exercice (sensation, douleur, charge…)" aria-label="Commentaire sur ${txt(ex.nom)}">
@@ -251,6 +381,7 @@
       if (!brouillon) nouveauBrouillon();
       const enEdition = !!brouillon.seanceId;
       const libre = selectEntrainement.value === "libre";
+      document.getElementById("sous-titre-seance").hidden = enModeClient();
       document.getElementById("titre-page").textContent = enEdition ? `Modifier la séance du ${dateLisible(champDate.value)}`
         : enModeClient() ? "Ma séance" : "Nouvelle séance";
 
@@ -261,6 +392,7 @@
       zone.innerHTML = `
         ${infoRetrouvee ? `<p class="bandeau-reprise">Séance en cours retrouvée (dernière saisie : ${txt(infoRetrouvee)}). Tu peux continuer là où tu étais.
           <button class="petit" data-action="recommencer">Effacer et recommencer</button></p>` : ""}
+        ${brouillon.exercices.length && !enEdition ? `<div class="progression-seance" id="progression-seance">${htmlProgression()}</div>` : ""}
         ${enEdition ? `<p class="bandeau-demo">Tu modifies une séance déjà enregistrée.
           <button class="petit" data-action="annuler-modif">Annuler et commencer une nouvelle séance</button></p>` : ""}
         ${(() => { const etiquettes = etiquettesExercices(brouillon.exercices); return brouillon.exercices.map((x, i) => carteExercice(x, i, etiquettes[i])).join(""); })() || `<div class="vide" style="margin-bottom:14px">${libre
@@ -316,6 +448,7 @@
       } else if (t.dataset.commentaire !== undefined) {
         brouillon.exercices[t.dataset.ex].commentaire = t.value;
       } else if (t.id === "notes") brouillon.notes = t.value;
+      if (t.dataset.serie !== undefined) mettreAJourProgression();
       garderBrouillon();
     });
 
@@ -351,23 +484,61 @@
       const i = Number(b.dataset.ex);
       const liste = brouillon.exercices;
       switch (b.dataset.action) {
+        case "fait": {
+          const x = liste[i], k = Number(b.dataset.serie), s = x.series[k];
+          if (s.fait) { s.fait = false; if (minuterie?.ex === i) arreterRepos(); break; }
+          const champ = x.mode === "temps" ? "temps" : "reps";
+          // Rien de noté : on reprend la même série de la dernière fois, s'il y en a une
+          if (s[champ] == null) {
+            const avant = dernieresSeries(x.exerciceId)[k];
+            if (avant && avant[champ] != null) {
+              s[champ] = avant[champ];
+              if (s.poids == null && avant.poids != null) s.poids = avant.poids;
+            }
+          }
+          if (s[champ] == null) {
+            const champTexte = zone.querySelector(`[data-ex="${i}"][data-serie="${k}"][data-champ="${champ}"]`);
+            message(champ === "temps" ? "Note d'abord le temps de cette série" : "Note d'abord les reps de cette série");
+            champTexte?.focus();
+            return;
+          }
+          s.fait = true;
+          preparerSon();
+          demarrerRepos(i);
+          break;
+        }
+        case "comme-avant": {
+          const avant = dernieresSeries(liste[i].exerciceId);
+          let copiees = 0;
+          liste[i].series.forEach((s, k) => {
+            const a = avant[k] || avant[avant.length - 1];
+            if (!a || serieRemplie(s)) return;
+            s.poids = a.poids ?? null; s.reps = a.reps ?? null; s.temps = a.temps ?? null;
+            copiees++;
+          });
+          message(copiees ? "Valeurs de la dernière fois copiées. Ajuste au besoin." : "Les séries sont déjà remplies");
+          break;
+        }
+        case "repos-plus": if (minuterie && !minuterie.terminee) { minuterie.fin += 15000; minuterie.total += 15; tourMinuterie(); } return;
+        case "repos-moins": if (minuterie && !minuterie.terminee) { minuterie.fin -= 15000; tourMinuterie(); } return;
+        case "repos-fin": arreterRepos(); return;
         case "ajouter-serie": liste[i].series.push(serieVide()); break;
         case "retirer-serie": liste[i].series.splice(Number(b.dataset.serie), 1); break;
         case "retirer-exercice":
           if (!confirm("Retirer cet exercice de la séance ?")) return;
-          liste.splice(i, 1); break;
-        case "monter": if (i > 0) [liste[i - 1], liste[i]] = [liste[i], liste[i - 1]]; break;
-        case "descendre": if (i < liste.length - 1) [liste[i + 1], liste[i]] = [liste[i], liste[i + 1]]; break;
+          liste.splice(i, 1); arreterRepos(); break;
+        case "monter": arreterRepos(); if (i > 0) [liste[i - 1], liste[i]] = [liste[i], liste[i - 1]]; break;
+        case "descendre": arreterRepos(); if (i < liste.length - 1) [liste[i + 1], liste[i]] = [liste[i], liste[i + 1]]; break;
         case "remplacer": {
           const boite = zone.querySelector(`[data-remplacer="${i}"]`);
           boite.hidden = !boite.hidden;
           if (!boite.hidden) boite.querySelector("input").focus();
           return;
         }
-        case "annuler-modif": brouillon = null; oublierBrouillon(); break;
+        case "annuler-modif": brouillon = null; minuterie = null; oublierBrouillon(); break;
         case "recommencer":
           if (!confirm("Effacer tout ce qui a été noté dans cette séance ?")) return;
-          brouillon = null; oublierBrouillon(); break;
+          brouillon = null; minuterie = null; oublierBrouillon(); break;
         default: return;
       }
       afficher();
@@ -430,7 +601,7 @@
         message("Séance enregistrée");
       }
       enregistrer();
-      brouillon = null;
+      brouillon = null; minuterie = null;
       oublierBrouillon(); // la séance est enregistrée : plus besoin de la copie sur l'appareil
       window.scrollTo({ top: 0 });
       remplirEntrainements();
@@ -471,7 +642,7 @@
       const b = e.target.closest("[data-supprimer]");
       if (!b || !confirm("Supprimer cette séance ?")) return;
       db.seances = db.seances.filter(s => s.id !== b.dataset.supprimer);
-      if (brouillon?.seanceId === b.dataset.supprimer) brouillon = null;
+      if (brouillon?.seanceId === b.dataset.supprimer) brouillon = null; minuterie = null;
       enregistrer(); afficher(); message("Séance supprimée");
     };
 
@@ -480,11 +651,11 @@
       if (commence && !confirm("Changer d'entraînement efface ce que tu as noté. Continuer ?")) {
         selectEntrainement.value = String(brouillon.entrainementIndex); return;
       }
-      brouillon = null; infoRetrouvee = null; afficher();
+      brouillon = null; minuterie = null; infoRetrouvee = null; afficher();
     };
     if (clientId) {
       selecteurClient(clientId, id => {
-        clientId = id; brouillon = null; infoRetrouvee = null;
+        clientId = id; brouillon = null; minuterie = null; infoRetrouvee = null;
         afficherMenu("seance"); remplirEntrainements(); reprendreBrouillon(); afficher();
       });
       remplirEntrainements();
