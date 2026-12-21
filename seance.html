@@ -244,7 +244,7 @@
       </div>`;
     }
     function tourMinuterie() {
-      if (!minuterie) { clearInterval(tic); tic = null; return; }
+      if (!minuterie) { clearInterval(tic); tic = null; laisserEcranSeMettreEnVeille(); return; }
       const reste = (minuterie.fin - Date.now()) / 1000;
       if (!minuterie.terminee && reste <= 0) {
         minuterie.terminee = true;
@@ -262,6 +262,25 @@
       if (temps) temps.textContent = formatTemps(reste);
       if (barre) barre.style.width = `${Math.max(0, Math.min(100, reste / minuterie.total * 100))}%`;
     }
+    // ---------- Garder l'écran allumé pendant le repos ----------
+    // Le téléphone ne se met pas en veille tant que la minuterie tourne (iPhone iOS 16.4+, Android Chrome).
+    let verrouEcran = null;
+    async function garderEcranAllume() {
+      try {
+        if (!("wakeLock" in navigator) || verrouEcran) return;
+        verrouEcran = await navigator.wakeLock.request("screen");
+        verrouEcran.addEventListener("release", () => { verrouEcran = null; });
+      } catch (e) { verrouEcran = null; /* non pris en charge ou refusé : la minuterie marche quand même */ }
+    }
+    function laisserEcranSeMettreEnVeille() {
+      try { verrouEcran?.release(); } catch (e) { }
+      verrouEcran = null;
+    }
+    // Si le client change d'app puis revient pendant le repos, on reprend le verrou
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && minuterie) garderEcranAllume();
+    });
+
     function demarrerRepos(i) {
       const liste = brouillon.exercices;
       const et = etiquettesExercices(liste)[i];
@@ -274,9 +293,11 @@
       const total = secondesRepos(liste[i].cible?.repos) || REPOS_PAR_DEFAUT;
       minuterie = { ex: i, fin: Date.now() + total * 1000, total, terminee: false };
       if (!tic) tic = setInterval(tourMinuterie, 250);
+      garderEcranAllume();
     }
     function arreterRepos() {
       minuterie = null;
+      laisserEcranSeMettreEnVeille();
       const boite = document.getElementById("minuterie");
       if (boite) boite.remove();
     }
@@ -642,7 +663,7 @@
       const b = e.target.closest("[data-supprimer]");
       if (!b || !confirm("Supprimer cette séance ?")) return;
       db.seances = db.seances.filter(s => s.id !== b.dataset.supprimer);
-      if (brouillon?.seanceId === b.dataset.supprimer) brouillon = null; minuterie = null;
+      if (brouillon?.seanceId === b.dataset.supprimer) { brouillon = null; minuterie = null; }
       enregistrer(); afficher(); message("Séance supprimée");
     };
 
