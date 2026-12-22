@@ -28,7 +28,7 @@ function pastille(categorie) {
 function dateLisible(iso) {
   if (!iso) return "—";
   const d = new Date(iso + "T12:00:00");
-  return d.toLocaleDateString("fr-CA", { weekday: "short", day: "numeric", month: "short" });
+  return d.toLocaleDateString(typeof LOCALE !== "undefined" ? LOCALE : "fr-CA", { weekday: "short", day: "numeric", month: "short" });
 }
 function aujourdhui() {
   const d = new Date();
@@ -49,7 +49,7 @@ function volume(series) {
 function poidsMax(series) {
   return series.reduce((m, s) => Math.max(m, Number(s.poids) || 0), 0);
 }
-function nombre(n) { return Number(n || 0).toLocaleString("fr-CA", { maximumFractionDigits: 1 }); }
+function nombre(n) { return Number(n || 0).toLocaleString(typeof LOCALE !== "undefined" ? LOCALE : "fr-CA", { maximumFractionDigits: 1 }); }
 
 // ---------- Vidéos : YouTube, Vimeo ou simple lien ----------
 function lienVideoIntegre(url) {
@@ -82,12 +82,13 @@ function afficherMenu(pageActive) {
     const code = "?code=" + encodeURIComponent(CODE_CLIENT);
     document.body.classList.add("mode-client");
     document.getElementById("menu").innerHTML = `
-      <span class="marque"><span class="disque" aria-hidden="true"></span>Coach<b>Plan</b></span>
+      <span class="marque"><img class="logo" src="icones/logo-96.png" alt="" width="30" height="30">Coach<b>Plan</b></span>
       <nav aria-label="Menu">
         ${[["client.html", "Mon plan", "plan"], ["seance.html", "Séance", "seance"], ["progression.html", "Mon progrès", "progression"],
            ["client.html", "Nutrition", "nutrition", "&vue=nutrition"]]
           .map(([href, nom, cle, suite = ""]) => `<a href="${href}${code}${suite}" ${cle === pageActive ? 'aria-current="page"' : ""}>${nom}</a>`).join("")}
-      </nav>`;
+      </nav>
+      ${selecteurLangue()}`;
     if (!clientDuLien()) {
       // Code inconnu : on n'affiche rien d'autre
       const main = document.querySelector("main");
@@ -107,7 +108,7 @@ function afficherMenu(pageActive) {
   const client = parametre("client");
   const suffixe = client ? "?client=" + encodeURIComponent(client) : "";
   const html = `
-    <a class="marque" href="index.html"><span class="disque" aria-hidden="true"></span>Coach<b>Plan</b></a>
+    <a class="marque" href="index.html"><img class="logo" src="icones/logo-96.png" alt="" width="30" height="30">Coach<b>Plan</b></a>
     <nav aria-label="Menu principal">
       ${liens.map(([href, nom, cle]) => {
         const avecClient = ["programme", "seance", "progression"].includes(cle) ? suffixe : "";

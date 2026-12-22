@@ -7,6 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">
+  <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#232d36">
+  <meta name="apple-mobile-web-app-title" content="Coaching">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
 </head>
 <body>
   <header id="menu"></header>
@@ -70,6 +78,8 @@
   </main>
 
   <script src="js/config.js"></script>
+  <script src="js/traductions.js"></script>
+  <script src="js/langue.js"></script>
   <script src="js/stockage.js"></script>
   <script src="js/commun.js"></script>
   <script>
@@ -118,7 +128,7 @@
           <polyline points="${points}" fill="none" stroke="#1f5fbf" stroke-width="2.5" stroke-linejoin="round"/>
           ${semaines.map((s, i) => `<circle cx="${x(i)}" cy="${y(s.max)}" r="4" fill="#1f5fbf"><title>${dateLisible(s.lundi)} : ${nombre(s.max)} ${mesure === "temps" ? "s" : "lb"}</title></circle>`).join("")}
           ${semaines.map((s, i) => (i % Math.ceil(semaines.length / 8) === 0 || i === semaines.length - 1)
-            ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${new Date(s.lundi + "T12:00").toLocaleDateString("fr-CA", { day: "numeric", month: "short" })}</text>` : "").join("")}
+            ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${new Date(s.lundi + "T12:00").toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}</text>` : "").join("")}
         </svg>`;
     }
 
@@ -146,7 +156,7 @@
             <rect class="barre" x="${m.g + i * largeur + largeur * 0.15}" y="${y(v)}" width="${largeur * 0.7}" height="${Math.max(0, y(0) - y(v))}" rx="3">
               <title>Semaine du ${dateLisible(lundi)} : ${nombre(v)} lb</title></rect>
             ${(i % Math.ceil(semaines.length / 8) === 0 || i === semaines.length - 1)
-              ? `<text x="${m.g + (i + 0.5) * largeur}" y="${H - 8}" text-anchor="middle">${new Date(lundi + "T12:00").toLocaleDateString("fr-CA", { day: "numeric", month: "short" })}</text>` : ""}`).join("")}
+              ? `<text x="${m.g + (i + 0.5) * largeur}" y="${H - 8}" text-anchor="middle">${new Date(lundi + "T12:00").toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}</text>` : ""}`).join("")}
         </svg>`;
     }
 
@@ -328,9 +338,9 @@
         await chargerSheetJS();
         const seances = seancesDuClient(clientId).slice().reverse(); // plus ancienne en premier
         const date = iso => new Date(iso + "T12:00:00");
-        const jour = iso => date(iso).toLocaleDateString("fr-CA", { weekday: "short" });
-        const nomEx = id => trouverExercice(id)?.nom || "Exercice supprimé";
-        const catEx = id => trouverExercice(id)?.categorie || "";
+        const jour = iso => date(iso).toLocaleDateString(LOCALE, { weekday: "short" });
+        const nomEx = id => trouverExercice(id)?.nom || tr("Exercice supprimé");
+        const catEx = id => tr(trouverExercice(id)?.categorie || "");
         const valeur = v => (v === null || v === undefined || v === "") ? "" : Number(v);
 
         // 1. Journal : une ligne par exercice, comme l'onglet Journal de ton Excel
@@ -361,7 +371,7 @@
         for (const id of ids) {
           let avant = null;
           for (const sem of semainesPour(id)) {
-            const diff = avant === null ? "" : sem.volume > avant ? "Hausse" : sem.volume < avant ? "Baisse" : "Stable";
+            const diff = avant === null ? "" : tr(sem.volume > avant ? "Hausse" : sem.volume < avant ? "Baisse" : "Stable");
             progression.push([nomEx(id), catEx(id), date(sem.lundi), sem.max, sem.volume, diff]);
             avant = sem.volume;
           }
@@ -393,16 +403,19 @@
           ["Cardio total (min)", cardio.slice(1).reduce((t, l) => t + l[3], 0)],
         ];
 
+        // Titres des colonnes et des onglets dans la langue du client
+        for (const tableau of [journal, listeSeances, progression, records, cardio]) tableau[0] = tableau[0].map(tr);
+        resume.forEach(l => { l[0] = tr(l[0]); });
         const classeur = XLSX.utils.book_new();
         const fResume = XLSX.utils.aoa_to_sheet(resume, { dateNF: "yyyy-mm-dd" }); fResume["!cols"] = [{ wch: 22 }, { wch: 28 }];
-        XLSX.utils.book_append_sheet(classeur, fResume, "Résumé");
-        XLSX.utils.book_append_sheet(classeur, feuille(listeSeances, [12, 6, 30, 10, 12, 12, 40]), "Séances");
-        XLSX.utils.book_append_sheet(classeur, feuille(journal, [12, 6, 30, 30, 16, ...Array(nbSeries * (avecTempsExcel ? 3 : 2)).fill(11), 13, 12, 40]), "Journal");
-        XLSX.utils.book_append_sheet(classeur, feuille(progression, [30, 16, 12, 13, 12, 22]), "Progression");
-        XLSX.utils.book_append_sheet(classeur, feuille(records, [6, 30, 14, 12]), "Records");
-        XLSX.utils.book_append_sheet(classeur, feuille(cardio, [12, 30, 20, 10]), "Cardio");
+        XLSX.utils.book_append_sheet(classeur, fResume, tr("Résumé"));
+        XLSX.utils.book_append_sheet(classeur, feuille(listeSeances, [12, 6, 30, 10, 12, 12, 40]), tr("Séances"));
+        XLSX.utils.book_append_sheet(classeur, feuille(journal, [12, 6, 30, 30, 16, ...Array(nbSeries * (avecTempsExcel ? 3 : 2)).fill(11), 13, 12, 40]), tr("Journal"));
+        XLSX.utils.book_append_sheet(classeur, feuille(progression, [30, 16, 12, 13, 12, 22]), tr("Progression"));
+        XLSX.utils.book_append_sheet(classeur, feuille(records, [6, 30, 14, 12]), tr("Records"));
+        XLSX.utils.book_append_sheet(classeur, feuille(cardio, [12, 30, 20, 10]), tr("Cardio"));
 
-        const nomFichier = `Progression - ${client.nom} - ${aujourdhui()}.xlsx`.replace(/[\\/:*?"<>|]/g, "");
+        const nomFichier = `${tr("Progression")} - ${client.nom} - ${aujourdhui()}.xlsx`.replace(/[\\/:*?"<>|]/g, "");
         XLSX.writeFile(classeur, nomFichier, { cellDates: true });
         message("Fichier Excel téléchargé");
       } catch (e) {

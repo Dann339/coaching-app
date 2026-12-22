@@ -602,3 +602,21 @@ fieldset.secondaires legend { font-weight: 600; font-size: .9rem; padding: 0 4px
 .minuterie.terminee .minuterie-barre { display: none; }
 /* Sur grand écran, le tableau des séries et la minuterie restent compacts */
 @media (min-width: 761px) { .ex-seance .series, .minuterie { max-width: 560px; } }
+
+/* ---------- Logo et choix de la langue (déc. 2026) ---------- */
+.marque .logo { width: 30px; height: 30px; border-radius: 7px; display: block; }
+.langue {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 auto;
+  color: #fff; font-weight: 600; font-size: .95rem; padding: 6px 12px; min-height: 36px;
+  border: 1px solid rgba(255,255,255,.35); border-radius: 999px; cursor: pointer;
+}
+.langue:hover, .langue:focus-within { background: rgba(255,255,255,.1); border-color: #fff; }
+/* La vraie liste est invisible par-dessus le bouton : on touche le globe, la liste du téléphone s'ouvre */
+.langue select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; font-size: 16px; }
+.mode-client #menu { justify-content: flex-start; }
+.mode-client #menu nav { margin: 0 auto; }
+.mode-client .langue { margin-left: 0; }
+@media (max-width: 760px) {
+  .mode-client .langue { order: 1; margin-left: auto; padding: 4px 10px; min-height: 32px; }
+  .mode-client #menu nav { order: 2; margin: 4px 0 0; }
+}
