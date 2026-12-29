@@ -69,12 +69,15 @@
           </label>
           <div class="tableau-defile">
             <table class="objectifs">
-              <thead><tr><th>Nom</th><th>Valeur</th><th>% des kcal</th><th>Par lb de poids</th></tr></thead>
+              <thead><tr><th>Nom</th><th>Valeur</th><th>% des kcal</th><th>Par poids (kg · lb)</th></tr></thead>
               <tbody id="lignes-objectifs"></tbody>
             </table>
           </div>
           <p class="note-info">Les % sont calculés sur l'objectif de calories : protéines et glucides = 4 kcal/g, lipides = 9 kcal/g.
             Choisis « g/lb » ou « g/kg » pour fixer une quantité selon le poids du client.</p>
+          <p class="note-info">Choix rapides : touche une valeur en g/kg et les grammes se calculent avec le poids (lb → kg).
+            « = total des macros » met les calories à la somme des macros. « Reste des kcal » donne aux glucides les calories qui restent
+            après les protéines et les lipides.</p>
         </div>
 
         <div class="etape">
@@ -159,6 +162,32 @@
     };
 
     // ---------- Vue plan ----------
+    // Choix rapides en g/kg (calculés avec le poids du client en lb)
+    const RACCOURCIS = {
+      proteines: [0.8, 1.0, 1.2, 1.5, 1.6, 1.8, 2.0, 2.2],
+      glucides: [3, 5, 7, 10],
+      lipides: [0.5, 0.7, 1.0],
+    };
+    function htmlRaccourcis(m) {
+      if (m.cle === "calories") return `<div class="raccourcis">
+        <button type="button" class="puce" data-calories-auto>= total des macros</button></div>`;
+      const liste = RACCOURCIS[m.cle];
+      if (!liste) return "";
+      return `<div class="raccourcis">
+        ${liste.map(v => `<button type="button" class="puce" data-raccourci="${v}">${String(v).replace(".", ",")} g/kg</button>`).join("")}
+        ${m.cle === "glucides" ? `<button type="button" class="puce" data-reste>Reste des kcal</button>` : ""}
+      </div>`;
+    }
+    // Met en évidence le choix rapide qui correspond à la valeur actuelle
+    function marquerRaccourcis() {
+      document.querySelectorAll("[data-macro]").forEach(tr => {
+        const v = Number(tr.querySelector('[data-champ="valeur"]').value);
+        const u = tr.querySelector('[data-champ="unite"]')?.value;
+        tr.querySelectorAll("[data-raccourci]").forEach(b =>
+          b.setAttribute("aria-pressed", String(u === "g/kg" && v === Number(b.dataset.raccourci))));
+      });
+    }
+
     function lignesObjectifs() {
       document.getElementById("lignes-objectifs").innerHTML = MACROS.map(m => `
         <tr data-macro="${m.cle}">
@@ -171,9 +200,10 @@
                 <option value="g">g</option><option value="g/lb">g/lb</option><option value="g/kg">g/kg</option>
               </select>`}
             </div>
+            ${htmlRaccourcis(m)}
           </td>
           <td data-label="% des kcal"><div class="calcule" data-sortie="pourcent">%</div></td>
-          <td data-label="Par lb de poids"><div class="calcule" data-sortie="parpoids"></div></td>
+          <td data-label="Par poids (kg · lb)"><div class="calcule" data-sortie="parpoids"></div></td>
         </tr>`).join("");
     }
 
@@ -210,13 +240,14 @@
         pct.classList.toggle("ok", pct.textContent.length > 1 && pct.textContent !== "—");
 
         const precise = objectifs[m.cle].unite.startsWith("g/") && qte ? ` (${nombre(qte)} g)` : "";
-        parPoids.textContent = poids && qte ? `${nombre(qte / poids)} ${unite}/lb${precise}` : (objectifs[m.cle].unite.startsWith("g/") ? "Entre le poids" : "");
+        parPoids.textContent = poids && qte ? `${nombre(qte / (poids / 2.2046))} ${unite}/kg · ${nombre(qte / poids)} ${unite}/lb${precise}` : (objectifs[m.cle].unite.startsWith("g/") ? "Entre le poids" : "");
         parPoids.classList.toggle("ok", !!(poids && qte));
       }
       // Calories : prévenir si les macros dépassent l'objectif
       const pctCal = document.querySelector('[data-macro="calories"] [data-sortie="pourcent"]');
       pctCal.style.color = calories && kcalMacros > calories * 1.05 ? "var(--danger)" : "";
 
+      marquerRaccourcis();
       const fin = dateFin(form.debut.value, Number(form.semaines.value) || 0);
       document.getElementById("date-fin").textContent = fin ? `Fin : ${dateLisible(fin)}` : "";
     }
@@ -263,6 +294,35 @@
     form.client.addEventListener("change", () => {
       const c = db.clients.find(c => c.nom.toLowerCase() === form.client.value.trim().toLowerCase());
       if (c?.poids && !form.poids.value) { form.poids.value = c.poids; recalculer(); }
+    });
+    // Choix rapides : g/kg, calories = total des macros, glucides = reste des calories
+    document.getElementById("lignes-objectifs").addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const ligne = b.closest("[data-macro]");
+      const champ = cle => document.querySelector(`[data-macro="${cle}"] [data-champ="valeur"]`);
+      const unite = cle => document.querySelector(`[data-macro="${cle}"] [data-champ="unite"]`);
+      const poids = Number(form.poids.value) || 0;
+      if (b.dataset.raccourci) {
+        champ(ligne.dataset.macro).value = b.dataset.raccourci;
+        unite(ligne.dataset.macro).value = "g/kg";
+        if (!poids) message("Entre le poids du client pour voir les grammes");
+      } else if (b.hasAttribute("data-calories-auto")) {
+        const o = lireObjectifs();
+        const total = ["proteines", "glucides", "lipides"].reduce((t, c) =>
+          t + quantiteReelle(o[c], poids) * MACROS.find(m => m.cle === c).kcal, 0);
+        if (!total) { message("Choisis d'abord les protéines, glucides et lipides"); return; }
+        champ("calories").value = Math.round(total);
+      } else if (b.hasAttribute("data-reste")) {
+        const o = lireObjectifs();
+        const cal = quantiteReelle(o.calories, poids);
+        const deja = quantiteReelle(o.proteines, poids) * 4 + quantiteReelle(o.lipides, poids) * 9;
+        if (!cal) { message("Entre d'abord l'objectif de calories"); return; }
+        if (cal - deja <= 0) { message("Les protéines et lipides dépassent déjà les calories"); return; }
+        champ("glucides").value = Math.round((cal - deja) / 4);
+        unite("glucides").value = "g";
+      } else return;
+      recalculer();
     });
     form.addEventListener("input", recalculer);
     form.addEventListener("change", recalculer);
