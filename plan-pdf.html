@@ -191,14 +191,20 @@
 
     function pageNutrition(plan) {
       if (!plan) return "";
+      const jours = joursDuPlan(plan);
+      const tableau = objectifs => tableauCibles(MACROS.map(m => {
+        const q = quantiteReelle(objectifs?.[m.cle], plan.poids);
+        return [m.nom + (m.cle === "calories" ? " (kcal)" : " (g)"), q ? nombre(q) : ""];
+      }));
       return `
         <section class="bloc-entrainement nutrition">
           <h2>Nutrition : ${txt(plan.nom)}</h2>
           <p class="note" style="color:#5b6470">À partir du ${dateLisible(plan.debut)}, pendant ${plan.semaines} semaines. Objectifs par jour.</p>
-          ${tableauCibles(MACROS.map(m => {
-            const q = quantiteReelle(plan.objectifs[m.cle], plan.poids);
-            return [m.nom + (m.cle === "calories" ? " (kcal)" : " (g)"), q ? nombre(q) : ""];
-          }))}
+          ${jours.length ? `<h3 class="titre-jour">Jours d'entraînement</h3>` : ""}
+          ${tableau(plan.objectifs)}
+          ${jours.map(j => `<h3 class="titre-jour">${txt(j.nom)}</h3>
+            ${tableau(j.objectifs)}
+            ${j.notes ? `<p class="note-jour">${txt(j.notes)}</p>` : ""}`).join("")}
           ${plan.notes ? `<p style="margin-top:12px;white-space:pre-line">${txt(plan.notes)}</p>` : ""}
         </section>`;
     }

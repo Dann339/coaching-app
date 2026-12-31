@@ -82,7 +82,7 @@
               <button class="principal" id="btn-creer">Créer un programme (4 entraînements)</button>
               ${autres.length ? `<label class="champ-inline">ou copier celui de
                 <select id="copier-de"><option value="">choisir…</option>
-                ${autres.map(p => `<option value="${p.id}">${txt(trouverClient(p.clientId).nom)} (${txt(p.nom)})</option>`).join("")}
+                ${autres.map(p => `<option value="${txt(p.id)}">${txt(trouverClient(p.clientId).nom)} (${txt(p.nom)})</option>`).join("")}
                 </select></label>` : ""}
             </div>
           </div>`;

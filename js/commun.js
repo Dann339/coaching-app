@@ -185,6 +185,9 @@ function quantiteReelle(objectif, poidsLb) {
   return v;
 }
 
+// Journées supplémentaires d'un plan (ex. « Rest day ») : [{ id, nom, objectifs, notes }]
+function joursDuPlan(plan) { return plan?.jours || []; }
+
 // Tempo, RIR et repos d'un exercice du programme, sur une ligne
 function detailsExercice(x) {
   const morceaux = [];
@@ -208,7 +211,7 @@ function serieTexte(s) {
   if (!s) return "";
   const poids = s.poids != null ? nombre(s.poids) : "—";
   if (s.temps != null) return s.poids != null ? `${poids} lb, ${nombre(s.temps)} s` : `${nombre(s.temps)} s`;
-  return `${poids} × ${s.reps ?? "—"}`;
+  return `${poids} × ${txt(s.reps ?? "—")}`;
 }
 function tempsMax(series) { return series.reduce((m, s) => Math.max(m, Number(s.temps) || 0), 0); }
 

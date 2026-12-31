@@ -627,3 +627,50 @@ fieldset.secondaires legend { font-weight: 600; font-size: .9rem; padding: 0 4px
   background: #fff; border: 1px solid var(--ligne); color: #3a4450; }
 .puce:hover { border-color: var(--action); }
 .puce[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: #fff; }
+
+/* ---------- Séries en temps : temporisateur puis repos (31 déc. 2026) ---------- */
+.demarrer-effort { display: flex; width: 100%; min-height: 48px; margin-top: 10px; justify-content: center; font-size: 1.05rem; font-weight: 700;
+  background: var(--action); border-color: var(--action); color: #fff; }
+.minuterie.effort { background: var(--action); }
+.mesurer-en { font-weight: 500; }
+.mesurer-en select { width: auto; }
+@media (min-width: 761px) { .demarrer-effort { max-width: 560px; } }
+
+/* ---------- Nutrition : autres journées, ex. « Rest day » (31 déc. 2026) ---------- */
+.jour-sup { border: 1px solid var(--ligne); border-left: 4px solid var(--action); border-radius: var(--rayon); padding: 14px; margin: 16px 0; }
+.jour-tete { display: flex; gap: 10px; align-items: flex-end; justify-content: space-between; margin-bottom: 8px; }
+.jour-tete label { flex: 1; max-width: 320px; margin: 0; }
+.jour-sup .raccourcis { align-items: center; margin-bottom: 6px; }
+.titre-jour { margin: 16px 0 6px; }
+.note-jour { margin-top: 8px; white-space: pre-line; }
+
+/* ---------- Corrections d'affichage (31 déc. 2026) ---------- */
+/* Un long nom d'exercice n'élargit plus la page Progression */
+.deux-colonnes > * { min-width: 0; }
+/* Menu du coach : Déconnexion à côté du logo, liens sur la ligne du dessous (téléphone et tablette) */
+@media (max-width: 1000px) {
+  body:not(.mode-client) #menu { height: auto; flex-wrap: wrap; gap: 0 16px; position: static; padding-top: 6px; }
+  body:not(.mode-client) .deconnexion { order: 1; }
+  body:not(.mode-client) #menu nav { order: 2; flex: 1 1 100%; }
+}
+@media (max-width: 360px) {
+  body:not(.mode-client) #menu nav { flex-wrap: wrap; }
+  body:not(.mode-client) #menu nav a { flex: 1 0 33%; }
+}
+/* Chiffres et dates des graphiques lisibles sur téléphone */
+@media (max-width: 560px) { .graphique { overflow: visible; } .graphique text { font-size: 19px; } }
+/* Programme sur tablette : même disposition que sur téléphone, sinon la ligne dépasse l'écran */
+@media (min-width: 761px) and (max-width: 960px) {
+  .ligne-titres { display: none; }
+  .ligne-ex { grid-template-columns: 64px repeat(5, minmax(0, 1fr)); }
+  .ligne-ex .rang { display: none; }
+  .ligne-ex .photo-ex { grid-row: auto; }
+  .ligne-ex .nom-ex { grid-column: 2 / 7; }
+  .ligne-ex .mini { grid-column: span 1; }
+  .ligne-ex .mini:first-of-type { grid-column: 2 / 3; }
+  .ligne-ex .consignes-ex, .ligne-ex .boutons-ligne { grid-column: 2 / 7; grid-row: auto; width: auto; }
+  .mini span { display: block; font-size: .75rem; color: var(--gris); font-weight: 600; }
+  .bouton-superset { width: auto; }
+}
+/* Écran tactile : boutons assez grands pour le doigt */
+@media (pointer: coarse) { .mini-bouton, .bouton-superset { min-height: 34px; min-width: 58px; font-size: .85rem; } .icone { min-height: 36px; width: 36px; } }

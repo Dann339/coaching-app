@@ -80,7 +80,7 @@
       const recherche = document.getElementById("recherche").value.toLowerCase();
       const actifs = db.clients.filter(c => c.actif !== false && c.nom.toLowerCase().includes(recherche));
       document.getElementById("resume").textContent =
-        `${db.clients.filter(c => c.actif !== false).length} clients actifs`;
+        (n => `${n} client${n > 1 ? "s" : ""} actif${n > 1 ? "s" : ""}`)(db.clients.filter(c => c.actif !== false).length);
 
       const liste = document.getElementById("liste-clients");
       if (!actifs.length) {
@@ -139,7 +139,7 @@
       fenetre.showModal();
     }
 
-    form.addEventListener("submit", () => {
+    form.addEventListener("submit", async () => {
       const { plan: choixPlan, ...valeurs } = Object.fromEntries(new FormData(form));
       valeurs.poids = Number(valeurs.poids) || null;
       let client = clientEnEdition;
@@ -151,7 +151,11 @@
       enregistrer();
 
       // Lier un plan nutritionnel au client
+      // (on attend que le client soit bien en ligne avant de changer de page, sinon il serait perdu)
       if (choixPlan === "nouveau") {
+        afficherClients();
+        message("Enregistrement du client…");
+        if (!await Donnees.toutEnvoye()) return;
         location.href = `nutrition.html?client=${client.id}&nouveau=1`;
         return;
       }
@@ -162,6 +166,9 @@
           poids: client.poids || copie.poids });
         db.plansNutrition.push(copie);
         enregistrer();
+        afficherClients();
+        message("Enregistrement du client…");
+        if (!await Donnees.toutEnvoye()) return;
         location.href = `nutrition.html?plan=${copie.id}`;
         return;
       }

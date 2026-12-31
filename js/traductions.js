@@ -56,6 +56,9 @@ const LISTE_TRADUCTIONS = [
   ["Ingrédients", "Ingredients", "Ingredientes"],
   ["Étapes", "Steps", "Pasos"],
 
+  ["Jours d'entraînement", "Training days", "Días de entrenamiento"],
+  ["Rest day", "Rest day", "Día de descanso"],
+
   // ---------- Séance ----------
   ["Les exercices viennent du programme. Tu peux les changer pour cette séance.", "Exercises come from your program. You can change them for this workout.", "Los ejercicios vienen del programa. Puedes cambiarlos para esta sesión."],
   ["Entraînement", "Workout", "Entrenamiento"],
@@ -123,6 +126,9 @@ const LISTE_TRADUCTIONS = [
   ["Nouvelle séance avec les mêmes exercices et valeurs", "New workout with the same exercises and values", "Nueva sesión con los mismos ejercicios y valores"],
   ["Commentaire :", "Comment:", "Comentario:"],
   // Minuterie
+  ["Arrêter maintenant", "Stop now", "Parar ahora"],
+  ["Annuler", "Cancel", "Cancelar"],
+  ["Note d'abord le temps de cette série", "Enter the time for this set first", "Anota primero el tiempo de esta serie"],
   ["Repos", "Rest", "Descanso"],
   ["Repos terminé, prochaine série !", "Rest over, next set!", "¡Descanso terminado, siguiente serie!"],
   ["Passer", "Skip", "Saltar"],
@@ -130,6 +136,9 @@ const LISTE_TRADUCTIONS = [
   ["Tempo", "Tempo", "Tempo"],
   ["RIR", "RIR", "RIR"],
   // Messages
+  ["Pas de réseau : ta séance est gardée sur cet appareil. Elle sera envoyée automatiquement.", "No connection: your workout is saved on this device. It will be sent automatically.", "Sin conexión: tu sesión está guardada en este dispositivo. Se enviará automáticamente."],
+  ["Pas de réseau : garde cette page ouverte. L'envoi se fera automatiquement.", "No connection: keep this page open. It will be sent automatically.", "Sin conexión: deja esta página abierta. Se enviará automáticamente."],
+  ["Réseau revenu : tout est envoyé", "Back online: everything is sent", "Conexión recuperada: todo se envió"],
   ["Exercice ajouté", "Exercise added", "Ejercicio agregado"],
   ["Exercice remplacé", "Exercise replaced", "Ejercicio reemplazado"],
   ["Exercice introuvable dans la bibliothèque", "Exercise not found in the library", "Ejercicio no encontrado en la biblioteca"],
@@ -252,6 +261,9 @@ const MODELES = [
   [/^Exercice (\d+) sur (\d+)$/, { en: "Exercise $1 of $2", es: "Ejercicio $1 de $2" }],
   [/^(\d+) \/ (\d+) séries$/, { en: "$1 / $2 sets", es: "$1 / $2 series" }],
   [/^(\d+) séries$/, { en: "$1 sets", es: "$1 series" }],
+  [/^▶ Démarrer la série (\d+)$/, { en: "▶ Start set $1", es: "▶ Empezar la serie $1" }],
+  [/^▶ Démarrer la série (\d+) \((.+)\)$/, { en: "▶ Start set $1 ($2)", es: "▶ Empezar la serie $1 ($2)" }],
+  [/^Série (\d+) en cours$/, { en: "Set $1 in progress", es: "Serie $1 en curso" }],
   [/^Série (\d+) terminée$/, { en: "Set $1 done", es: "Serie $1 hecha" }],
   [/^Poids série (\d+)$/, { en: "Weight set $1", es: "Peso serie $1" }],
   [/^Reps série (\d+)$/, { en: "Reps set $1", es: "Reps serie $1" }],

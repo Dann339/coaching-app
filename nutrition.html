@@ -78,6 +78,9 @@
           <p class="note-info">Choix rapides : touche une valeur en g/kg et les grammes se calculent avec le poids (lb → kg).
             « = total des macros » met les calories à la somme des macros. « Reste des kcal » donne aux glucides les calories qui restent
             après les protéines et les lipides.</p>
+
+          <div id="autres-jours"></div>
+          <button type="button" id="btn-ajout-jour">+ Ajouter des objectifs pour les jours de repos (rest day)</button>
         </div>
 
         <div class="etape">
@@ -114,6 +117,7 @@
 
     const form = document.getElementById("form-plan");
     let planEnEdition = null;
+    let clientVise = null; // id du client du plan ouvert (utile si deux clients ont le même nom)
 
     function nomClient(id) { return trouverClient(id)?.nom || "Client supprimé"; }
     function dateFin(debut, semaines) {
@@ -130,7 +134,7 @@
       const plans = db.plansNutrition.slice().sort((a, b) => (b.debut || "").localeCompare(a.debut || ""));
       document.getElementById("compte").textContent = `${plans.length} plan${plans.length > 1 ? "s" : ""}`;
       document.getElementById("liste-plans").innerHTML = plans.length ? plans.map(p => {
-        const g = cle => nombre(quantiteReelle(p.objectifs[cle], p.poids));
+        const g = (cle, objectifs = p.objectifs) => nombre(quantiteReelle(objectifs?.[cle], p.poids));
         return `
         <article class="carte carte-client">
           <div>
@@ -141,6 +145,10 @@
               <span><b>${g("glucides")}</b> g gluc.</span><span><b>${g("lipides")}</b> g lip.</span>
               <span><b>${g("fibres")}</b> g fibres</span>
             </div>
+            ${joursDuPlan(p).map(j => `<div class="macros" style="margin-top:4px">
+              <span><b>${txt(j.nom)} :</b></span><span><b>${g("calories", j.objectifs)}</b> kcal</span>
+              <span><b>${g("proteines", j.objectifs)}</b> g prot.</span><span><b>${g("glucides", j.objectifs)}</b> g gluc.</span>
+              <span><b>${g("lipides", j.objectifs)}</b> g lip.</span></div>`).join("")}
           </div>
           <div class="actions">
             <button data-modifier="${p.id}">Modifier</button>
@@ -188,8 +196,15 @@
       });
     }
 
-    function lignesObjectifs() {
-      document.getElementById("lignes-objectifs").innerHTML = MACROS.map(m => `
+    // Le tableau du plan principal et ceux des autres journées ont les mêmes lignes.
+    // « racine » = le tableau (ou la journée) dans lequel on lit et on écrit.
+    const principal = document.getElementById("lignes-objectifs");
+    const zoneJours = document.getElementById("autres-jours");
+    const champDe = (racine, cle) => racine.querySelector(`[data-macro="${cle}"] [data-champ="valeur"]`);
+    const uniteDe = (racine, cle) => racine.querySelector(`[data-macro="${cle}"] [data-champ="unite"]`);
+
+    function htmlLignesObjectifs() {
+      return MACROS.map(m => `
         <tr data-macro="${m.cle}">
           <td>${m.nom}</td>
           <td data-label="Valeur">
@@ -207,9 +222,84 @@
         </tr>`).join("");
     }
 
-    function lireObjectifs() {
+    function ecrireObjectifs(racine, objectifs) {
+      for (const m of MACROS) {
+        champDe(racine, m.cle).value = objectifs?.[m.cle]?.valeur ?? "";
+        const sel = uniteDe(racine, m.cle);
+        if (sel) sel.value = objectifs?.[m.cle]?.unite || "g";
+      }
+    }
+
+    // ---------- Autres journées (ex. « Rest day ») ----------
+    // Mêmes champs que le plan principal, avec un nom et une note pour le client.
+    function ajouterJour(jour) {
+      zoneJours.insertAdjacentHTML("beforeend", `
+        <section class="jour-sup" data-jour="${txt(jour.id)}">
+          <div class="jour-tete">
+            <label>Nom de la journée <input data-jour-nom value="${txt(jour.nom)}" placeholder="Ex. : Rest day"></label>
+            <button type="button" class="petit danger" data-retirer-jour>Retirer</button>
+          </div>
+          <div class="raccourcis"><span class="meta">Calories du plan principal :</span>
+            ${[0, 5, 10, 15, 20].map(p => `<button type="button" class="puce" data-ajuster="${p}">${p ? `−${p} %` : "pareilles"}</button>`).join("")}</div>
+          <p class="meta">La baisse est prise sur les glucides. Protéines, lipides et fibres restent pareils. Tu peux tout changer ensuite.</p>
+          <div class="tableau-defile"><table class="objectifs">
+            <thead><tr><th>Nom</th><th>Valeur</th><th>% des kcal</th><th>Par poids (kg · lb)</th></tr></thead>
+            <tbody>${htmlLignesObjectifs()}</tbody></table></div>
+          <p class="meta" data-ecart></p>
+          <label>Note pour le client <textarea data-jour-notes placeholder="Ex. : rest day, un peu moins de glucides, garde tes protéines">${txt(jour.notes)}</textarea></label>
+        </section>`);
+      const section = zoneJours.lastElementChild;
+      ecrireObjectifs(section, jour.objectifs);
+      return section;
+    }
+    function lireJours() {
+      return [...zoneJours.querySelectorAll("[data-jour]")].map(s => ({
+        id: s.dataset.jour,
+        nom: s.querySelector("[data-jour-nom]").value.trim() || "Rest day",
+        objectifs: lireObjectifs(s),
+        notes: s.querySelector("[data-jour-notes]").value.trim(),
+      }));
+    }
+    // Repart du plan principal, avec p % de calories en moins, enlevées aux glucides
+    function ajusterJour(section, p) {
+      const poids = Number(form.poids.value) || 0;
+      const o = lireObjectifs(principal);
+      if (!poids && Object.values(o).some(x => x.unite.startsWith("g/") && Number(x.valeur))) {
+        message("Entre d'abord le poids du client"); return;
+      }
+      if (p) {
+        const cal = quantiteReelle(o.calories, poids)
+          || MACROS.reduce((t, m) => t + (m.kcal ? quantiteReelle(o[m.cle], poids) * m.kcal : 0), 0);
+        if (!cal) { message("Entre d'abord les objectifs du plan principal"); return; }
+        const cible = Math.round(cal * (1 - p / 100));
+        const glucides = quantiteReelle(o.glucides, poids);
+        if (glucides) {
+          const reste = Math.round(glucides - (cal - cible) / 4);
+          if (reste < 0) { message("Pas assez de glucides pour cette baisse : ajuste les macros à la main"); return; }
+          o.glucides = { valeur: String(reste), unite: "g" };
+        }
+        o.calories = { valeur: String(cible), unite: "kcal" };
+      }
+      ecrireObjectifs(section, o);
+      recalculer();
+    }
+    document.getElementById("btn-ajout-jour").onclick = () => {
+      const premier = !zoneJours.children.length;
+      const section = ajouterJour({ id: Donnees.nouvelId("j"), nom: premier ? "Rest day" : "", objectifs: lireObjectifs(principal), notes: "" });
+      recalculer();
+      section.scrollIntoView({ block: "start" });
+    };
+    zoneJours.addEventListener("click", e => {
+      const b = e.target.closest("button");
+      const section = b?.closest("[data-jour]");
+      if (!section) return;
+      if (b.dataset.ajuster !== undefined) ajusterJour(section, Number(b.dataset.ajuster));
+      else if (b.hasAttribute("data-retirer-jour") && confirm("Retirer cette journée du plan ?")) { section.remove(); recalculer(); }
+    });
+
+    function lireObjectifs(racine) {
       const objectifs = {};
-      document.querySelectorAll("[data-macro]").forEach(tr => {
+      racine.querySelectorAll("[data-macro]").forEach(tr => {
         objectifs[tr.dataset.macro] = {
           valeur: tr.querySelector('[data-champ="valeur"]').value,
           unite: tr.querySelector('[data-champ="unite"]')?.value || "kcal",
@@ -218,14 +308,14 @@
       return objectifs;
     }
 
-    // Recalcule les colonnes grises à chaque changement
-    function recalculer() {
+    // Recalcule les colonnes grises d'un tableau
+    function recalculerTableau(racine) {
       const poids = Number(form.poids.value) || 0;
-      const objectifs = lireObjectifs();
+      const objectifs = lireObjectifs(racine);
       const calories = quantiteReelle(objectifs.calories, poids);
       let kcalMacros = 0;
       for (const m of MACROS) {
-        const tr = document.querySelector(`[data-macro="${m.cle}"]`);
+        const tr = racine.querySelector(`[data-macro="${m.cle}"]`);
         const qte = quantiteReelle(objectifs[m.cle], poids);
         const pct = tr.querySelector('[data-sortie="pourcent"]');
         const parPoids = tr.querySelector('[data-sortie="parpoids"]');
@@ -244,9 +334,19 @@
         parPoids.classList.toggle("ok", !!(poids && qte));
       }
       // Calories : prévenir si les macros dépassent l'objectif
-      const pctCal = document.querySelector('[data-macro="calories"] [data-sortie="pourcent"]');
+      const pctCal = racine.querySelector('[data-macro="calories"] [data-sortie="pourcent"]');
       pctCal.style.color = calories && kcalMacros > calories * 1.05 ? "var(--danger)" : "";
+      return calories;
+    }
 
+    // Recalcule tout à chaque changement
+    function recalculer() {
+      const calPrincipal = recalculerTableau(principal);
+      zoneJours.querySelectorAll("[data-jour]").forEach(s => {
+        const ecart = Math.round(recalculerTableau(s) - calPrincipal);
+        s.querySelector("[data-ecart]").textContent = !calPrincipal || !Number(champDe(s, "calories").value) ? ""
+          : ecart ? `${nombre(Math.abs(ecart))} kcal de ${ecart < 0 ? "moins" : "plus"} que le plan principal` : "Mêmes calories que le plan principal";
+      });
       marquerRaccourcis();
       const fin = dateFin(form.debut.value, Number(form.semaines.value) || 0);
       document.getElementById("date-fin").textContent = fin ? `Fin : ${dateLisible(fin)}` : "";
@@ -254,10 +354,12 @@
 
     function ouvrirPlan(plan, estCopie = false) {
       planEnEdition = plan;
+      clientVise = plan ? plan.clientId : trouverClient(parametre("client") || "")?.id;
       document.getElementById("vue-liste").hidden = true;
       document.getElementById("vue-plan").hidden = false;
       form.reset();
-      lignesObjectifs();
+      principal.innerHTML = htmlLignesObjectifs();
+      zoneJours.innerHTML = "";
       document.getElementById("liste-clients").innerHTML =
         db.clients.filter(c => c.actif !== false).map(c => `<option value="${txt(c.nom)}">`).join("");
       document.getElementById("choix-recettes").innerHTML = db.recettes.length
@@ -271,12 +373,8 @@
         form.semaines.value = plan.semaines;
         form.poids.value = plan.poids || "";
         form.notes.value = plan.notes || "";
-        for (const m of MACROS) {
-          const tr = document.querySelector(`[data-macro="${m.cle}"]`);
-          tr.querySelector('[data-champ="valeur"]').value = plan.objectifs[m.cle]?.valeur ?? "";
-          const sel = tr.querySelector('[data-champ="unite"]');
-          if (sel) sel.value = plan.objectifs[m.cle]?.unite || "g";
-        }
+        ecrireObjectifs(principal, plan.objectifs);
+        joursDuPlan(plan).forEach(ajouterJour);
       } else {
         form.debut.value = aujourdhui();
         // Si on arrive depuis un client (?client=…), on le pré-remplit
@@ -296,25 +394,26 @@
       if (c?.poids && !form.poids.value) { form.poids.value = c.poids; recalculer(); }
     });
     // Choix rapides : g/kg, calories = total des macros, glucides = reste des calories
-    document.getElementById("lignes-objectifs").addEventListener("click", e => {
+    form.addEventListener("click", e => {
       const b = e.target.closest("button");
-      if (!b) return;
-      const ligne = b.closest("[data-macro]");
-      const champ = cle => document.querySelector(`[data-macro="${cle}"] [data-champ="valeur"]`);
-      const unite = cle => document.querySelector(`[data-macro="${cle}"] [data-champ="unite"]`);
+      const ligne = b?.closest("[data-macro]");
+      if (!ligne) return;
+      const racine = ligne.parentElement; // le tableau du plan principal ou d'une autre journée
+      const champ = cle => champDe(racine, cle);
+      const unite = cle => uniteDe(racine, cle);
       const poids = Number(form.poids.value) || 0;
       if (b.dataset.raccourci) {
         champ(ligne.dataset.macro).value = b.dataset.raccourci;
         unite(ligne.dataset.macro).value = "g/kg";
         if (!poids) message("Entre le poids du client pour voir les grammes");
       } else if (b.hasAttribute("data-calories-auto")) {
-        const o = lireObjectifs();
+        const o = lireObjectifs(racine);
         const total = ["proteines", "glucides", "lipides"].reduce((t, c) =>
           t + quantiteReelle(o[c], poids) * MACROS.find(m => m.cle === c).kcal, 0);
         if (!total) { message("Choisis d'abord les protéines, glucides et lipides"); return; }
         champ("calories").value = Math.round(total);
       } else if (b.hasAttribute("data-reste")) {
-        const o = lireObjectifs();
+        const o = lireObjectifs(racine);
         const cal = quantiteReelle(o.calories, poids);
         const deja = quantiteReelle(o.proteines, poids) * 4 + quantiteReelle(o.lipides, poids) * 9;
         if (!cal) { message("Entre d'abord l'objectif de calories"); return; }
@@ -330,7 +429,8 @@
     form.addEventListener("submit", e => {
       e.preventDefault();
       const nom = form.client.value.trim().toLowerCase();
-      const client = db.clients.find(c => c.nom.toLowerCase() === nom);
+      const memeNom = db.clients.filter(c => c.nom.trim().toLowerCase() === nom);
+      const client = memeNom.find(c => c.id === clientVise) || memeNom.find(c => c.actif !== false) || memeNom[0];
       if (!client) {
         form.client.setCustomValidity("Ce client n'existe pas. Choisis-le dans la liste ou clique sur « Créer un nouveau client ».");
         form.client.reportValidity();
@@ -340,7 +440,7 @@
       const valeurs = {
         nom: form.nom.value.trim(), clientId: client.id, debut: form.debut.value,
         semaines: Number(form.semaines.value) || 4, poids: Number(form.poids.value) || null,
-        objectifs: lireObjectifs(), notes: form.notes.value,
+        objectifs: lireObjectifs(principal), jours: lireJours(), notes: form.notes.value,
         recettes: [...document.querySelectorAll("#choix-recettes input:checked")].map(i => i.value),
       };
       if (valeurs.poids) client.poids = valeurs.poids; // garde le poids à jour dans la fiche client

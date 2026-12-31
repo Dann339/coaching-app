@@ -26,8 +26,7 @@ const TABLES_CLIENT = ["seances", "programmes"];
 let db = { clients: [], exercices: [], programmes: [], seances: [], recettes: [], plansNutrition: [], reglages: {} };
 let sb = null;                 // le client Supabase
 let instantane = {};           // dernière version envoyée de chaque élément, pour savoir ce qui a changé
-let fileEnvoi = Promise.resolve();
-let envoisEnCours = 0;
+let enAttente = new Map();     // ce qui n'est pas encore confirmé par Supabase (« table|id » → changement)
 
 const codeDuLien = new URLSearchParams(location.search).get("code");
 // Cloudflare peut afficher les pages sans « .html » (ex. /connexion) : on accepte les deux
@@ -102,7 +101,9 @@ const Donnees = {
     }
     for (const cle of Object.keys(TABLES)) db[cle] ||= [];
     db.reglages ||= {};
+    completerDonnees();
     prendreInstantane();
+    if (!codeDuLien || db.clients.length) reprendreAttente();
     if (!codeDuLien) await proposerImportation();
   },
 
@@ -127,19 +128,15 @@ const Donnees = {
     }
     if (!changements.length) return;
 
-    envoisEnCours++;
-    fileEnvoi = fileEnvoi.then(async () => {
-      for (const c of changements) {
-        try {
-          await envoyer(c);
-        } catch (e) {
-          console.error(e);
-          // On oublie l'instantané de cet élément : il sera renvoyé au prochain enregistrement
-          if (instantane[c.cle] instanceof Map) instantane[c.cle].delete(c.id);
-          if (typeof message === "function") message("Erreur d'enregistrement en ligne : " + (e.message || e));
-        }
-      }
-    }).finally(() => { envoisEnCours--; });
+    changements.forEach(mettreEnAttente);
+    viderAttente();
+  },
+
+  // Attend que tout soit envoyé (ou « delai » ms). Renvoie true si tout est bien en ligne.
+  async toutEnvoye(delai = 20000) {
+    const limite = Date.now() + delai;
+    while (enAttente.size && Date.now() < limite) await new Promise(ok => setTimeout(ok, 100));
+    return !enAttente.size;
   },
 
   // Envoie une photo dans Supabase Storage (dossier « photos ») et renvoie son adresse publique.
@@ -196,10 +193,112 @@ async function envoyer(c) {
 // Après un enregistrement, les pages appellent cette fonction
 function enregistrer() { Donnees.synchroniser(); }
 
-// Avertir si on quitte la page pendant un envoi
+// ---------- File d'attente : rien n'est perdu si le réseau est faible ----------
+// Chaque changement reste « en attente » jusqu'à la confirmation de Supabase. Sans réseau, on réessaie tout seul.
+// Les séances en attente sont aussi gardées sur l'appareil : elles partent à la prochaine ouverture de l'app,
+// même si la page a été fermée. (Pas les programmes ni les plans : une vieille copie pourrait écraser
+// un changement fait entre-temps par le coach.)
+const CLE_ATTENTE = "coachplan-a-envoyer-" + (codeDuLien || "coach");
+const DELAI_MAX_ENVOI = 15000;
+let envoiActif = false, relance = null, delaiRelance = 4000, reseauAbsent = false;
+let gardeSurAppareil = true;
+
+function mettreEnAttente(c) {
+  enAttente.set(c.table + "|" + c.id, c);
+  garderAttente();
+}
+function garderAttente() {
+  try {
+    const seances = [...enAttente.values()].filter(c => c.cle === "seances");
+    if (seances.length) localStorage.setItem(CLE_ATTENTE, JSON.stringify(seances));
+    else localStorage.removeItem(CLE_ATTENTE);
+    gardeSurAppareil = true;
+  } catch (e) { gardeSurAppareil = false; }
+}
+// Au chargement : remettre dans « db » les séances jamais arrivées en ligne, puis les envoyer
+function reprendreAttente() {
+  let gardees = [];
+  try { gardees = JSON.parse(localStorage.getItem(CLE_ATTENTE) || "[]"); } catch (e) { }
+  if (!Array.isArray(gardees) || !gardees.length) return;
+  for (const c of gardees) {
+    db.seances = db.seances.filter(s => s.id !== c.id);
+    if (c.type === "maj") db.seances.push(c.data);
+    mettreEnAttente(c);
+  }
+  completerDonnees();
+  prendreInstantane();
+  viderAttente();
+}
+
+async function viderAttente() {
+  if (envoiActif) return; // la boucle en cours prendra aussi les nouveaux changements
+  envoiActif = true;
+  clearTimeout(relance);
+  const essayes = new Set();
+  let panne = false;
+  while (!panne) {
+    const c = [...enAttente.values()].find(x => !essayes.has(x));
+    if (!c) break;
+    essayes.add(c);
+    try {
+      await Promise.race([envoyer(c), new Promise((_, non) => setTimeout(() => non(new Error("Délai dépassé")), DELAI_MAX_ENVOI))]);
+      const cle = c.table + "|" + c.id;
+      if (enAttente.get(cle) === c) enAttente.delete(cle); // sinon il a encore changé pendant l'envoi
+      garderAttente();
+    } catch (e) {
+      console.error(e);
+      // Un refus de Supabase a un code ; une panne de réseau n'en a pas
+      if (e.code) { if (typeof message === "function") message("Erreur d'enregistrement en ligne : " + (e.message || e)); }
+      else panne = true;
+    }
+  }
+  envoiActif = false;
+  if (panne) {
+    relance = setTimeout(viderAttente, delaiRelance);
+    delaiRelance = Math.min(delaiRelance * 2, 60000);
+  } else {
+    delaiRelance = 4000;
+    if (reseauAbsent && !enAttente.size && typeof message === "function") message("Réseau revenu : tout est envoyé");
+  }
+  reseauAbsent = panne;
+  afficherAttente();
+}
+window.addEventListener("online", () => { delaiRelance = 4000; viderAttente(); });
+
+function toutEstGarde() { return gardeSurAppareil && [...enAttente.values()].every(c => c.cle === "seances"); }
+
+// Bandeau en haut de la page tant que le réseau manque
+function afficherAttente() {
+  document.getElementById("attente-reseau")?.remove();
+  const main = document.querySelector("main");
+  if (!reseauAbsent || !main) return;
+  const p = document.createElement("p");
+  p.id = "attente-reseau";
+  p.className = "bandeau-reprise";
+  p.setAttribute("role", "status");
+  p.textContent = toutEstGarde()
+    ? "Pas de réseau : ta séance est gardée sur cet appareil. Elle sera envoyée automatiquement."
+    : "Pas de réseau : garde cette page ouverte. L'envoi se fera automatiquement.";
+  main.prepend(p);
+}
+
+// Avertir si on quitte la page avant l'envoi (sauf si tout est gardé sur l'appareil)
 window.addEventListener("beforeunload", e => {
-  if (envoisEnCours > 0) { e.preventDefault(); e.returnValue = ""; }
+  if (enAttente.size && !toutEstGarde()) { e.preventDefault(); e.returnValue = ""; }
 });
+
+// Une donnée incomplète (vieille version, import) ne doit pas bloquer une page entière
+function completerDonnees() {
+  for (const s of db.seances) {
+    s.exercices ||= []; s.cardio ||= []; s.date ||= "";
+    for (const x of s.exercices) x.series ||= [];
+  }
+  for (const p of db.programmes) {
+    p.entrainements ||= [];
+    for (const w of p.entrainements) { w.exercices ||= []; w.nom ||= ""; }
+  }
+  for (const p of db.plansNutrition) { p.objectifs ||= {}; p.debut ||= ""; }
+}
 
 // Importer une seule fois les données gardées dans ce navigateur (ancienne version de l'app)
 async function proposerImportation() {
@@ -220,7 +319,7 @@ async function proposerImportation() {
   db.exercices.push(...exercicesAjoutes);
   if (ancien.reglages) db.reglages = { ...ancien.reglages, ...db.reglages };
   enregistrer();
-  await fileEnvoi;
+  await Donnees.toutEnvoye();
   localStorage.setItem("coaching-app-v2-importe", localStorage.getItem("coaching-app-v2"));
   localStorage.removeItem("coaching-app-v2");
   alert("Importation terminée.");

@@ -1,7 +1,7 @@
 # CoachPlan / « Coaching » — notes du projet
 
 > **Pour Claude, dans une nouvelle conversation :** lis ce fichier en entier avant de toucher au code.
-> Il résume l'app, les choix déjà faits et les pièges connus. Dernière mise à jour : 29 décembre 2026.
+> Il résume l'app, les choix déjà faits et les pièges connus. Dernière mise à jour : 31 décembre 2026.
 
 ## Qui et quoi
 
@@ -58,6 +58,14 @@ Cloudflare sert les pages **sans** `.html` (ex. `/connexion`) : en tenir compte 
   - `css/style.css` : un seul fichier ; des blocs datés ont été ajoutés à la fin au fil du temps.
 - supabase-js 2.45.4 chargé depuis jsdelivr. SheetJS 0.18.5 (Excel) chargé seulement à l'export.
 
+### File d'attente (réseau faible)
+
+- `js/stockage.js` : chaque changement reste dans `enAttente` jusqu'à la confirmation de Supabase et est renvoyé tout seul.
+  Les **séances** sont aussi gardées dans `localStorage` (`coachplan-a-envoyer-<code ou coach>`) et envoyées à la prochaine ouverture.
+  Pas les programmes ni les plans (une vieille copie pourrait écraser un changement du coach) : là, la page avertit avant de fermer.
+- Avant de changer de page après un ajout (ex. nouveau client), attendre `await Donnees.toutEnvoye()`.
+- Tout ce qui vient du client (séances, commentaires) passe par `txt()` avant l'affichage.
+
 ### Données Supabase
 
 - Tables avec une colonne `data` (jsonb) : `clients` (+ colonne générée `code`), `exercices`, `programmes`,
@@ -72,7 +80,8 @@ Cloudflare sert les pages **sans** `.html` (ex. `/connexion`) : en tenir compte 
 - Programme : `{clientId, nom, entrainements:[{id, nom, exercices:[{exerciceId, series, reps, tempo, rir, repos, consignes, mode:"temps"?, superset:true?}]}]}`.
   `superset: true` = lié à l'exercice du dessus (étiquettes 1A/1B, « Superset »/« Triset »).
 - Séance : `{clientId, date, entrainement, exercices:[{exerciceId, mode, series:[{poids, reps | temps}], commentaire}], cardio:[{activite, minutes}], notes}`.
-- Plan nutritionnel : `{clientId, nom, debut, semaines, poids (lb), objectifs:{proteines|lipides|glucides|fibres:{valeur, unite:"g"|"g/lb"|"g/kg"}, calories:{valeur, unite:"kcal"}}, notes, recettes:[ids]}`.
+- Plan nutritionnel : `{clientId, nom, debut, semaines, poids (lb), objectifs:{proteines|lipides|glucides|fibres:{valeur, unite:"g"|"g/lb"|"g/kg"}, calories:{valeur, unite:"kcal"}}, notes, recettes:[ids], jours:[{id, nom, objectifs, notes}]?}`.
+  `jours` = journées supplémentaires (ex. « Rest day »), mêmes `objectifs` que le plan ; absent dans les anciens plans (lire avec `joursDuPlan(plan)`).
 
 ## Écrans
 
@@ -89,14 +98,22 @@ Cloudflare sert les pages **sans** `.html` (ex. `/connexion`) : en tenir compte 
 - Brouillon `brouillon` sauvegardé dans `localStorage` (`coachplan-seance-en-cours-<clientId>`) à chaque saisie :
   après un rechargement ou un retour par accident, un bandeau propose de continuer. Effacé après enregistrement
   (oublié après 3 jours).
-- Carte compacte : colonnes Série | Avant | Poids | Reps | ✓. Options rares sous « Plus ». « Mesurer en » caché pour le client.
+- Carte compacte : colonnes Série | Avant | Poids | Reps | ✓. Options rares sous « Plus ». « Mesurer en » caché pour le client (hors de « Plus » pour le coach).
 - Crochet ✓ par série (remplit avec la dernière fois si vide), « Comme la dernière fois », barre « Exercice 2 sur 5 »,
   compteur par exercice.
 - Minuterie de repos : part au crochet, lit le repos du programme (« 90 s », « 1 min 30 », « 2-3 min », « 1:30 »),
-  1 min 30 par défaut, pas de pause au milieu d'un superset, bip à la fin. Garde l'écran allumé (Wake Lock) pendant le repos.
+  1 min 30 par défaut, pas de pause au milieu d'un superset, bip à la fin.
+  Sons : fin d'une série en temps = un seul son doux qui descend (`sonFinSerie`) ; fin du repos = 3 petits bips (3, 2, 1) puis un
+  long (`prevoirDecompte`, annulé par `annulerDecompte` si on passe ou change le repos). Audibles, mais jamais irritants. Garde l'écran allumé (Wake Lock) pendant le repos.
+
+- Série en temps (`mode:"temps"`) : bouton « ▶ Démarrer la série », compte à rebours, puis temps noté, série cochée et repos
+  automatiques. « Arrêter maintenant » note le temps réel. `minuterie.type` = "effort" ou "repos". Une plage « 30-45 » compte 45 s.
+- « Mesurer en » (coach seulement) est visible sous les séries ; « Appliquer ces changements » l'envoie aussi au programme.
 
 ### Nutrition
 
+- Journées supplémentaires (« Rest day ») dans le même plan : bouton sous les objectifs, puces −5 à −20 % (baisse prise sur les
+  glucides), nom et note libres. Affichées dans Nutrition du client, la liste des plans et le PDF.
 - Choix rapides en g/kg (calculés avec le poids en lb) : protéines 0,8–2,2 ; glucides 3/5/7/10 ; lipides 0,5/0,7/1,0.
   Boutons « = total des macros » (calories) et « Reste des kcal » (glucides).
 - Références déjà données à Dann : Morton 2018 (plateau ~1,6 g/kg, jusqu'à 2,2), Tagawa (protéines, pas glucides :
@@ -130,7 +147,8 @@ Cloudflare sert les pages **sans** `.html` (ex. `/connexion`) : en tenir compte 
 
 - Le dossier `tests/` contient une fausse Supabase (`mock-supabase.js`, données dans `localStorage.MOCKDB`) et
   `complet.js`, un test Playwright de toute l'app (coach + client en FR/EN/ES, ordi + iPhone 13).
-  Utilisation : `node tests/complet.js <dossier-de-l-app> tests/mock-supabase.js` (238 vérifications au 22 déc. 2026).
+  Utilisation : `node tests/complet.js <dossier-de-l-app> tests/mock-supabase.js` (398 vérifications au 31 déc. 2026).
+- `tests/reseau.js` : réseau lent ou coupé, données inhabituelles. `node tests/reseau.js <dossier-de-l-app>`.
 - Après un changement, vérifier aussi sur un téléphone simulé : pas de débordement horizontal, aucun élément fixe,
   aucune erreur JavaScript.
 - Pour Claude qui écrit sur l'ordi par le pont : préparer les fichiers dans un dossier neuf à chaque envoi,
@@ -139,8 +157,7 @@ Cloudflare sert les pages **sans** `.html` (ex. `/connexion`) : en tenir compte 
 
 ## Idées en attente (proposées, pas faites)
 
-1. Fiabilité en réseau faible : garder la séance jusqu'à la confirmation de Supabase, réessayer seul, afficher
-   « Enregistré ✓ / En attente de réseau ».
+1. (Fait le 31 déc. 2026 : fiabilité en réseau faible, voir « File d'attente ».)
 2. Passer Supabase en Pro (pas de pause après 1 semaine d'inactivité, sauvegardes quotidiennes).
 3. Charger seulement les données utiles à chaque page coach (aujourd'hui tout est chargé).
 4. Miniatures des photos + chargement au défilement.

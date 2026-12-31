@@ -162,9 +162,9 @@
         <td>${k + 1}</td>
         <td class="precedent">${serieTexte(precedent)}</td>
         <td><input type="number" inputmode="decimal" step="0.5" min="0" data-ex="${i}" data-serie="${k}" data-champ="poids"
-             value="${serie.poids ?? ""}" aria-label="Poids série ${k + 1}"></td>
+             value="${txt(serie.poids)}" aria-label="Poids série ${k + 1}"></td>
         <td><input type="number" inputmode="numeric" step="1" min="0" data-ex="${i}" data-serie="${k}" data-champ="${enTemps ? "temps" : "reps"}"
-             value="${(enTemps ? serie.temps : serie.reps) ?? ""}" aria-label="${enTemps ? "Temps en secondes" : "Reps"} série ${k + 1}"></td>
+             value="${txt(enTemps ? serie.temps : serie.reps)}" aria-label="${enTemps ? "Temps en secondes" : "Reps"} série ${k + 1}"></td>
         <td><button class="coche" data-action="fait" data-ex="${i}" data-serie="${k}" aria-pressed="${!!serie.fait}"
              aria-label="Série ${k + 1} terminée">✓</button></td>
       </tr>`;
@@ -212,7 +212,8 @@
       return 0;
     }
     const REPOS_PAR_DEFAUT = 90;
-    let minuterie = null;      // { ex, fin, total, terminee }
+    // type « repos » (pause) ou « effort » (série mesurée en temps, ex. planche 30 s)
+    let minuterie = null;      // { type, ex, serie, fin, total, terminee }
     let tic = null;
     let son = null;            // contexte audio, créé au toucher (obligatoire sur iPhone)
 
@@ -222,17 +223,41 @@
         if (son.state === "suspended") son.resume();
       } catch (e) { son = null; }
     }
-    function bip() {
+    // Une note douce : la hauteur glisse de « debut » à « fin » (Hz), le volume monte et descend graduellement.
+    function note(quand, debut, fin, duree, volume) {
+      const o = son.createOscillator(), g = son.createGain();
+      o.type = "sine"; o.connect(g); g.connect(son.destination);
+      o.frequency.setValueAtTime(debut, quand);
+      o.frequency.exponentialRampToValueAtTime(fin, quand + Math.min(0.2, duree * 0.5));
+      g.gain.setValueAtTime(0.0001, quand);
+      g.gain.exponentialRampToValueAtTime(volume, quand + 0.03);
+      g.gain.setValueAtTime(volume, quand + duree * 0.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, quand + duree);
+      o.start(quand); o.stop(quand + duree + 0.02);
+      return o;
+    }
+    function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } }
+    // Fin d'une série en temps : un seul son qui descend
+    function sonFinSerie() {
+      try { if (son) note(son.currentTime, 587, 440, 0.65, 0.2); } catch (e) { }
+      vibrer(300);
+    }
+    // Fin du repos : 3, 2, 1 (un petit bip par seconde), puis un long bip.
+    // Les sons sont programmés un peu d'avance pour tomber exactement à la seconde ;
+    // ils sont annulés si le repos est passé, prolongé ou raccourci.
+    let sonsPrevus = null;
+    function prevoirDecompte(reste) {
+      if (sonsPrevus || !son || son.state !== "running") return;
+      sonsPrevus = [];
       try {
-        if (son) [0, 0.25, 0.5].forEach(d => {
-          const o = son.createOscillator(), g = son.createGain();
-          o.frequency.value = 880; o.connect(g); g.connect(son.destination);
-          const t0 = son.currentTime + d;
-          g.gain.setValueAtTime(0.25, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
-          o.start(t0); o.stop(t0 + 0.2);
-        });
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        const fin = son.currentTime + Math.max(0, reste);
+        for (const n of [3, 2, 1]) if (reste >= n) sonsPrevus.push(note(fin - n, 523, 784, 0.22, 0.32));
+        sonsPrevus.push(note(fin, 523, 784, 1.1, 0.34));
       } catch (e) { }
+    }
+    function annulerDecompte() {
+      (sonsPrevus || []).forEach(o => { try { o.stop(); } catch (e) { } });
+      sonsPrevus = null;
     }
     function formatTemps(sec) {
       const s = Math.max(0, Math.ceil(sec));
@@ -240,6 +265,17 @@
     }
     function htmlMinuterie(i) {
       if (!minuterie || minuterie.ex !== i) return "";
+      if (minuterie.type === "effort") return `<div class="minuterie effort" id="minuterie" role="timer" aria-live="off">
+        <div class="minuterie-haut">
+          <span class="minuterie-etiquette">Série ${minuterie.serie + 1} en cours</span>
+          <span class="minuterie-temps" id="minuterie-temps">${formatTemps((minuterie.fin - Date.now()) / 1000)}</span>
+        </div>
+        <div class="minuterie-barre"><i id="minuterie-barre"></i></div>
+        <div class="minuterie-boutons">
+          <button class="petit" data-action="effort-annuler">Annuler</button>
+          <button class="petit" data-action="effort-fin">Arrêter maintenant</button>
+        </div>
+      </div>`;
       return `<div class="minuterie${minuterie.terminee ? " terminee" : ""}" id="minuterie" role="timer" aria-live="off">
         <div class="minuterie-haut">
           <span class="minuterie-etiquette">${minuterie.terminee ? "Repos terminé, prochaine série !" : "Repos"}</span>
@@ -253,12 +289,87 @@
         </div>
       </div>`;
     }
+    // ---------- Séries en temps : temporisateur, puis repos automatique ----------
+    // « 30 », « 30 s », « 30-45 » (le plus long), « 1 min 30 », « 1:30 » → secondes
+    function secondesEffort(texte) {
+      const t = String(texte || "").toLowerCase().replace(",", ".");
+      let m = t.match(/(\d+)\s*:\s*(\d{1,2})/);
+      if (m) return Number(m[1]) * 60 + Number(m[2]);
+      m = t.match(/(\d+(?:\.\d+)?)\s*(?:min|m\b|')\s*(\d+)?/);
+      if (m) return Math.round(Number(m[1]) * 60 + Number(m[2] || 0));
+      m = t.match(/(\d+)\s*s?\s*(?:-|–|à)\s*(\d+)/);
+      if (m) return Number(m[2]);
+      m = t.match(/\d+/);
+      return m ? Number(m[0]) : 0;
+    }
+    // Durée d'une série : temps déjà écrit dans la case, sinon la cible du programme,
+    // sinon la série d'avant, sinon la dernière séance (0 = inconnue)
+    function dureeEffort(x, k) {
+      return x.series[k].temps
+        || (estEnTemps(x.cible) ? secondesEffort(x.cible.reps) : 0)
+        || x.series[k - 1]?.temps
+        || dernieresSeries(x.exerciceId)[k]?.temps || 0;
+    }
+    // Gros bouton pour partir la prochaine série pas encore cochée
+    function htmlDemarrer(i) {
+      const x = brouillon.exercices[i];
+      if (!x || x.mode !== "temps" || (minuterie?.type === "effort" && minuterie.ex === i)) return "";
+      const k = x.series.findIndex(s => !s.fait);
+      if (k === -1) return "";
+      const d = dureeEffort(x, k);
+      const duree = d ? ` (${d < 60 ? d + " s" : formatTemps(d)})` : "";
+      return `<button class="demarrer-effort" data-action="effort-debut" data-ex="${i}" data-serie="${k}">▶ Démarrer la série ${k + 1}${duree}</button>`;
+    }
+    // Redessine seulement les minuteries, sans toucher aux cases (le clavier du téléphone reste ouvert)
+    function rafraichirChronos() {
+      zone.querySelectorAll("[data-chrono]").forEach(el => {
+        const i = Number(el.dataset.chrono);
+        el.innerHTML = htmlMinuterie(i) + htmlDemarrer(i);
+      });
+    }
+    function demarrerEffort(i, k) {
+      const total = dureeEffort(brouillon.exercices[i], k);
+      if (!total) {
+        message("Note d'abord le temps de cette série");
+        zone.querySelector(`[data-ex="${i}"][data-serie="${k}"][data-champ="temps"]`)?.focus();
+        return;
+      }
+      annulerDecompte();
+      minuterie = { type: "effort", ex: i, serie: k, fin: Date.now() + total * 1000, total, terminee: false };
+      if (!tic) tic = setInterval(tourMinuterie, 250);
+      garderEcranAllume();
+      rafraichirChronos();
+    }
+    function effortEnCours(i, k) {
+      return minuterie?.type === "effort" && minuterie.ex === i && (k === undefined || minuterie.serie === k);
+    }
+    // Fin de la série : le temps est noté, la série est cochée et le repos part tout seul.
+    // avantLaFin = true si le client arrête plus tôt : on note le temps vraiment fait.
+    function terminerEffort(avantLaFin) {
+      const { ex: i, serie: k, fin, total } = minuterie;
+      const s = brouillon.exercices[i]?.series[k];
+      if (!s) { arreterRepos(); return; }
+      const finReelle = avantLaFin ? Math.min(Date.now(), fin) : fin;
+      s.temps = Math.max(1, Math.round(total - (fin - finReelle) / 1000));
+      s.fait = true;
+      if (!avantLaFin) sonFinSerie();
+      demarrerRepos(i, finReelle);
+      const champ = zone.querySelector(`[data-ex="${i}"][data-serie="${k}"][data-champ="temps"]`);
+      if (champ) { champ.value = s.temps; champ.closest("tr").classList.add("faite"); }
+      zone.querySelector(`[data-action="fait"][data-ex="${i}"][data-serie="${k}"]`)?.setAttribute("aria-pressed", "true");
+      rafraichirChronos();
+      mettreAJourProgression();
+      garderBrouillon();
+    }
+
     function tourMinuterie() {
-      if (!minuterie) { clearInterval(tic); tic = null; laisserEcranSeMettreEnVeille(); return; }
+      if (!minuterie) { annulerDecompte(); clearInterval(tic); tic = null; laisserEcranSeMettreEnVeille(); return; }
       const reste = (minuterie.fin - Date.now()) / 1000;
+      if (minuterie.type === "effort" && reste <= 0) { terminerEffort(false); return; }
       if (!minuterie.terminee && reste <= 0) {
         minuterie.terminee = true;
-        bip();
+        prevoirDecompte(0); // seulement si le décompte n'était pas déjà programmé
+        vibrer(300);
         const boite = document.getElementById("minuterie");
         if (boite) boite.outerHTML = htmlMinuterie(minuterie.ex);
         // La minuterie terminée disparaît seule après 8 secondes
@@ -267,6 +378,7 @@
         return;
       }
       if (minuterie.terminee) return;
+      if (minuterie.type === "repos" && reste <= 3.4) prevoirDecompte(reste);
       const temps = document.getElementById("minuterie-temps");
       const barre = document.getElementById("minuterie-barre");
       if (temps) temps.textContent = formatTemps(reste);
@@ -291,7 +403,8 @@
       if (document.visibilityState === "visible" && minuterie) garderEcranAllume();
     });
 
-    function demarrerRepos(i) {
+    // depuis : moment où la série s'est terminée (utile si le téléphone dormait à la fin de la série)
+    function demarrerRepos(i, depuis = Date.now()) {
       const liste = brouillon.exercices;
       const et = etiquettesExercices(liste)[i];
       // Dans un superset : pas de repos entre les exercices du bloc, seulement après le dernier
@@ -301,15 +414,16 @@
         return;
       }
       const total = secondesRepos(liste[i].cible?.repos) || REPOS_PAR_DEFAUT;
-      minuterie = { ex: i, fin: Date.now() + total * 1000, total, terminee: false };
+      annulerDecompte();
+      minuterie = { type: "repos", ex: i, fin: depuis + total * 1000, total, terminee: false };
       if (!tic) tic = setInterval(tourMinuterie, 250);
       garderEcranAllume();
     }
     function arreterRepos() {
+      annulerDecompte();
       minuterie = null;
       laisserEcranSeMettreEnVeille();
-      const boite = document.getElementById("minuterie");
-      if (boite) boite.remove();
+      rafraichirChronos();
     }
 
     function carteExercice(x, i, et) {
@@ -338,11 +452,16 @@
           <thead><tr><th>Série</th><th>Avant</th><th>Poids (lb)</th><th>${enTemps ? "Temps (s)" : "Reps"}</th><th class="col-coche">Fait</th></tr></thead>
           <tbody>${x.series.map((s, k) => ligneSerie(i, k, s, avant[k] || null, x.mode)).join("")}</tbody>
         </table>
-        ${htmlMinuterie(i)}
+        <div class="zone-chrono" data-chrono="${i}">${htmlMinuterie(i)}${htmlDemarrer(i)}</div>
         <div class="actions-ex">
           ${avant.length ? `<button class="petit" data-action="comme-avant" data-ex="${i}">Comme la dernière fois</button>` : ""}
           <button class="petit" data-action="ajouter-serie" data-ex="${i}">+ Série</button>
           ${ex.video ? `<a class="bouton petit" href="${txt(ex.video)}" target="_blank" rel="noopener">Vidéo</a>` : ""}
+          ${enModeClient() ? "" : `<label class="champ-inline mesurer-en">Mesurer en
+            <select data-mode data-ex="${i}" aria-label="Mesurer en répétitions ou en temps">
+              <option value="reps" ${enTemps ? "" : "selected"}>Répétitions</option>
+              <option value="temps" ${enTemps ? "selected" : ""}>Temps (secondes)</option>
+            </select></label>`}
           <details class="options-ex">
             <summary class="bouton petit">Plus</summary>
             <div class="options-ex-liste">
@@ -351,11 +470,6 @@
               <button class="petit" data-action="monter" data-ex="${i}">↑ Monter</button>
               <button class="petit" data-action="descendre" data-ex="${i}">↓ Descendre</button>
               <button class="petit danger" data-action="retirer-exercice" data-ex="${i}">✕ Retirer de la séance</button>
-              ${enModeClient() ? "" : `<label class="champ-inline" style="font-weight:500">Mesurer en
-                <select data-mode data-ex="${i}" aria-label="Mesurer en répétitions ou en temps">
-                  <option value="reps" ${enTemps ? "" : "selected"}>Répétitions</option>
-                  <option value="temps" ${enTemps ? "selected" : ""}>Temps (secondes)</option>
-                </select></label>`}
             </div>
           </details>
         </div>
@@ -447,7 +561,7 @@
             <thead><tr><th></th><th>Activité</th><th>Minutes</th></tr></thead>
             <tbody>${brouillon.cardio.map((c, n) => `<tr><td>${n + 1}</td>
               <td><input data-cardio="${n}" data-champ="activite" value="${txt(c.activite)}" placeholder="Tapis roulant, escalier…" aria-label="Activité ${n + 1}" style="max-width:none"></td>
-              <td><input type="number" inputmode="numeric" min="0" data-cardio="${n}" data-champ="minutes" value="${c.minutes ?? ""}" aria-label="Minutes ${n + 1}"></td></tr>`).join("")}
+              <td><input type="number" inputmode="numeric" min="0" data-cardio="${n}" data-champ="minutes" value="${txt(c.minutes)}" aria-label="Minutes ${n + 1}"></td></tr>`).join("")}
             </tbody>
           </table>
           <label style="margin-top:12px">${enModeClient() ? "Commentaires sur ma séance (ton coach les verra)" : "Notes / commentaires de séance"}
@@ -480,12 +594,15 @@
         brouillon.exercices[t.dataset.ex].commentaire = t.value;
       } else if (t.id === "notes") brouillon.notes = t.value;
       if (t.dataset.serie !== undefined) mettreAJourProgression();
+      // Le bouton « Démarrer » affiche la durée écrite dans la case
+      if (t.dataset.champ === "temps" && !effortEnCours(Number(t.dataset.ex))) rafraichirChronos();
       garderBrouillon();
     });
 
     zone.addEventListener("change", e => {
       const t = e.target;
       if (t.dataset.mode !== undefined) {
+        if (minuterie?.ex === Number(t.dataset.ex)) arreterRepos();
         brouillon.exercices[t.dataset.ex].mode = t.value;
         afficher(); return;
       }
@@ -502,6 +619,7 @@
           brouillon.exercices.push({ exerciceId: ex.id, mode: "reps", commentaire: "", cible: {}, series: [serieVide(), serieVide(), serieVide()] });
           message("Exercice ajouté");
         } else {
+          if (effortEnCours(Number(t.dataset.ex))) arreterRepos();
           brouillon.exercices[t.dataset.ex].exerciceId = ex.id;
           message("Exercice remplacé");
         }
@@ -517,7 +635,9 @@
       switch (b.dataset.action) {
         case "fait": {
           const x = liste[i], k = Number(b.dataset.serie), s = x.series[k];
-          if (s.fait) { s.fait = false; if (minuterie?.ex === i) arreterRepos(); break; }
+          if (s.fait) { s.fait = false; if (minuterie?.ex === i && !effortEnCours(i)) arreterRepos(); break; }
+          // Crochet touché pendant le temporisateur de cette série : même chose que « Arrêter maintenant »
+          if (effortEnCours(i, k)) { terminerEffort(true); return; }
           const champ = x.mode === "temps" ? "temps" : "reps";
           // Rien de noté : on reprend la même série de la dernière fois, s'il y en a une
           if (s[champ] == null) {
@@ -535,9 +655,12 @@
           }
           s.fait = true;
           preparerSon();
-          demarrerRepos(i);
+          if (minuterie?.type !== "effort") demarrerRepos(i); // ne coupe pas une série en temps déjà partie
           break;
         }
+        case "effort-debut": preparerSon(); demarrerEffort(i, Number(b.dataset.serie)); return;
+        case "effort-fin": if (effortEnCours(minuterie?.ex)) terminerEffort(true); return;
+        case "effort-annuler": arreterRepos(); return;
         case "comme-avant": {
           const avant = dernieresSeries(liste[i].exerciceId);
           let copiees = 0;
@@ -550,11 +673,11 @@
           message(copiees ? "Valeurs de la dernière fois copiées. Ajuste au besoin." : "Les séries sont déjà remplies");
           break;
         }
-        case "repos-plus": if (minuterie && !minuterie.terminee) { minuterie.fin += 15000; minuterie.total += 15; tourMinuterie(); } return;
-        case "repos-moins": if (minuterie && !minuterie.terminee) { minuterie.fin -= 15000; tourMinuterie(); } return;
+        case "repos-plus": if (minuterie && !minuterie.terminee) { annulerDecompte(); minuterie.fin += 15000; minuterie.total += 15; tourMinuterie(); } return;
+        case "repos-moins": if (minuterie && !minuterie.terminee) { annulerDecompte(); minuterie.fin -= 15000; tourMinuterie(); } return;
         case "repos-fin": arreterRepos(); return;
         case "ajouter-serie": liste[i].series.push(serieVide()); break;
-        case "retirer-serie": liste[i].series.splice(Number(b.dataset.serie), 1); break;
+        case "retirer-serie": if (effortEnCours(i, Number(b.dataset.serie))) arreterRepos(); liste[i].series.splice(Number(b.dataset.serie), 1); break;
         case "retirer-exercice":
           if (!confirm("Retirer cet exercice de la séance ?")) return;
           liste.splice(i, 1); arreterRepos(); break;
@@ -613,9 +736,17 @@
         w.exercices = brouillon.exercices.map(x => {
           const existant = w.exercices.find(p => p.exerciceId === x.exerciceId);
           const c = x.cible || {};
-          if (existant) return { ...existant, superset: !!x.superset };
+          if (existant) {
+            const maj = { ...existant, superset: !!x.superset };
+            // Le coach a changé « Mesurer en » pendant la séance : le programme suit
+            if (!enModeClient() && estEnTemps(x) !== estEnTemps(existant)) {
+              maj.mode = estEnTemps(x) ? "temps" : undefined;
+              maj.reps = estEnTemps(x) ? String(x.series.find(s => s.temps)?.temps || 30) : "10-12";
+            }
+            return maj;
+          }
           return { exerciceId: x.exerciceId, superset: !!x.superset, mode: x.mode === "temps" ? "temps" : undefined,
-            series: c.series || String(x.series.length || 3), reps: c.reps || (x.mode === "temps" ? "30" : "10-12"),
+            series: c.series || String(x.series.length || 3), reps: (estEnTemps(c) === estEnTemps(x) && c.reps) || (x.mode === "temps" ? String(x.series.find(s => s.temps)?.temps || 30) : "10-12"),
             tempo: c.tempo || "", rir: c.rir || "", repos: c.repos || "", consignes: c.consignes || "" };
         });
       }
@@ -625,7 +756,9 @@
         entrainement: w ? w.nom : "Séance libre", exercices, cardio, notes: brouillon.notes,
       };
       if (brouillon.seanceId) {
-        Object.assign(db.seances.find(s => s.id === brouillon.seanceId), donnees);
+        const existante = db.seances.find(s => s.id === brouillon.seanceId);
+        if (existante) Object.assign(existante, donnees);
+        else db.seances.push({ id: brouillon.seanceId, ...donnees }); // supprimée ailleurs entre-temps : on la remet
         message("Séance modifiée");
       } else {
         db.seances.push({ id: Donnees.nouvelId("s"), ...donnees });
@@ -659,9 +792,9 @@
           <td data-label="Cardio">${s.cardio.reduce((t, c) => t + (Number(c.minutes) || 0), 0)}</td>
           <td data-label="Volume">${nombre(s.exercices.reduce((t, x) => t + volume(x.series), 0))}</td>
           <td class="actions-seance" style="white-space:nowrap">
-            <button class="petit" data-copier="${s.id}" title="Nouvelle séance avec les mêmes exercices et valeurs">Copier</button>
-            <button class="petit" data-modifier="${s.id}">Modifier</button>
-            <button class="icone danger" data-supprimer="${s.id}" aria-label="Supprimer la séance">✕</button></td></tr>
+            <button class="petit" data-copier="${txt(s.id)}" title="Nouvelle séance avec les mêmes exercices et valeurs">Copier</button>
+            <button class="petit" data-modifier="${txt(s.id)}">Modifier</button>
+            <button class="icone danger" data-supprimer="${txt(s.id)}" aria-label="Supprimer la séance">✕</button></td></tr>
           ${commentairesSeance(s)}`).join("")}
         </tbody>` : `<tbody><tr><td class="meta">Aucune séance pour l'instant.</td></tr></tbody>`;
     }

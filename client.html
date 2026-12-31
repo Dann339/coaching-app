@@ -48,15 +48,20 @@
       // ---------- Vue Nutrition ----------
       function htmlPlanNutrition() {
         if (!plan) return `<div class="vide">Ton coach n'a pas encore créé ton plan nutritionnel.</div>`;
-        const ligne = (m, unite) => {
-          const q = quantiteReelle(plan.objectifs[m.cle], plan.poids);
-          return q ? `<tr><td>${m.nom}</td><td>${nombre(q)} ${unite}</td></tr>` : "";
-        };
+        const jours = joursDuPlan(plan);
+        const tableau = objectifs => `<table class="donnees">${MACROS.map(m => {
+          const q = quantiteReelle(objectifs?.[m.cle], plan.poids);
+          return q ? `<tr><td>${m.nom}</td><td>${nombre(q)} ${m.cle === "calories" ? "kcal" : "g"}</td></tr>` : "";
+        }).join("")}</table>`;
         return `
           <section class="carte">
             <h2>${txt(plan.nom)}</h2>
             <p class="meta">À partir du ${dateLisible(plan.debut)}, pendant ${plan.semaines} semaines. Objectifs par jour.</p>
-            <table class="donnees">${MACROS.map(m => ligne(m, m.cle === "calories" ? "kcal" : "g")).join("")}</table>
+            ${jours.length ? `<h3 class="titre-jour">Jours d'entraînement</h3>` : ""}
+            ${tableau(plan.objectifs)}
+            ${jours.map(j => `<h3 class="titre-jour">${txt(j.nom)}</h3>
+              ${tableau(j.objectifs)}
+              ${j.notes ? `<p class="note-jour">${txt(j.notes)}</p>` : ""}`).join("")}
             ${plan.notes ? `<p style="margin-top:12px;white-space:pre-line">${txt(plan.notes)}</p>` : ""}
           </section>`;
       }

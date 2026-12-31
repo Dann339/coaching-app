@@ -130,6 +130,77 @@ for (const appareil of [null,'iPhone 13']){
     await ctx2.close();
   }
 }
+// ----- Séries en temps (temporisateur puis repos) et plan « Rest day » -----
+for (const appareil of [null,'iPhone 13']){
+  const tel=!!appareil,T=(tel?'[téléphone] ':'[ordi] ')+'Temps / Rest day : ';
+  const {ctx,pg}=await contexte(b,appareil,true,null);
+  await pg.evaluate(()=>{const d=JSON.parse(localStorage.getItem('MOCKDB'));
+    d.t.clients.c1={id:'c1',nom:'Marie Tremblay',objectifs:'',code:'codeclient123',actif:true,poids:150};
+    const x=(id,reps,autre={})=>({exerciceId:id,series:'3',reps,mode:'temps',tempo:'',rir:'',repos:'45 s',consignes:'',...autre});
+    d.t.programmes.p1={id:'p1',clientId:'c1',nom:'Prog',entrainements:[{id:'e1',nom:'Core',exercices:[x('ex5','2'),x('ex0','30-45',{mode:undefined,reps:'10-12'}),x('ex1','30-45'),x('ex2','1 min 30',{superset:true})]}]};
+    localStorage.setItem('MOCKDB',JSON.stringify(d));});
+  await etape(T+'coach, séance',async()=>{
+    await pg.goto(U+'seance.html?client=c1&entrainement=0');await pg.waitForSelector('.coche');
+    await pg.selectOption('[data-mode][data-ex="1"]','temps');
+    ok(T+'sans durée connue, le bouton n\'invente rien',(await pg.textContent('[data-chrono="1"]')).trim()==='▶ Démarrer la série 1',await pg.textContent('[data-chrono="1"]'));
+    await pg.click('[data-chrono="1"] [data-action=effort-debut]');ok(T+'demande le temps si inconnu',!(await pg.$('#minuterie')));
+    await pg.fill('[data-ex="1"][data-serie="0"][data-champ=temps]','20');
+    ok(T+'la durée écrite apparaît sur le bouton',(await pg.textContent('[data-chrono="1"]')).includes('(20 s)'));
+    await pg.check('#maj-programme');await pg.click('#btn-enregistrer');await pg.waitForTimeout(300);
+    const x=(await db(pg)).programmes.p1.entrainements[0].exercices;
+    ok(T+'changement reps → temps gardé dans le programme',x[1].mode==='temps'&&x[1].reps==='20'&&x[2].reps==='30-45',JSON.stringify(x[1]));
+    await verifPage(pg,T+'séance coach',tel);});
+  await etape(T+'coach, nutrition',async()=>{
+    await pg.goto(U+'nutrition.html?client=c1&nouveau=1');await pg.waitForSelector('#btn-ajout-jour');
+    await pg.fill('#form-plan [name=nom]','Sèche');
+    for(const [m,v] of [['proteines','150'],['lipides','60'],['glucides','215'],['calories','2000'],['fibres','30']]) await pg.fill(`#lignes-objectifs [data-macro=${m}] [data-champ=valeur]`,v);
+    await pg.click('#btn-ajout-jour');await pg.click('[data-jour] [data-ajuster="10"]');
+    const v=m=>pg.inputValue(`[data-jour] [data-macro=${m}] [data-champ=valeur]`);
+    ok(T+'−10 % : 1800 kcal, glucides 165, protéines pareilles',await v('calories')==='1800'&&await v('glucides')==='165'&&await v('proteines')==='150'&&await v('lipides')==='60',[await v('calories'),await v('glucides')].join());
+    ok(T+'plan principal inchangé',await pg.inputValue('#lignes-objectifs [data-macro=calories] [data-champ=valeur]')==='2000');
+    await pg.click('[data-jour] [data-macro=proteines] [data-raccourci="2"]');
+    ok(T+'choix rapide seulement dans la bonne journée',await v('proteines')==='2'&&await pg.inputValue('#lignes-objectifs [data-macro=proteines] [data-champ=valeur]')==='150');
+    await pg.fill('[data-jour-notes]','Marche légère');await verifPage(pg,T+'formulaire',tel);
+    await pg.click('#form-plan button[type=submit]');await pg.waitForTimeout(300);
+    const p=Object.values((await db(pg)).plans_nutrition)[0];
+    ok(T+'journée enregistrée',p.jours?.length===1&&p.jours[0].nom==='Rest day'&&p.jours[0].notes==='Marche légère');
+    ok(T+'liste des plans montre la journée',(await pg.textContent('#liste-plans')).includes('Rest day'));
+    await pg.click('[data-modifier]');ok(T+'journée retrouvée en modifiant',await pg.inputValue('[data-jour-notes]')==='Marche légère'&&await v('calories')==='1800');});
+  await etape(T+'ancien plan sans journée',async()=>{
+    await pg.evaluate(()=>{const d=JSON.parse(localStorage.getItem('MOCKDB'));d.t.plans_nutrition.vieux={id:'vieux',clientId:'c1',nom:'Vieux',debut:'2025-01-01',semaines:4,poids:150,objectifs:{calories:{valeur:'1900',unite:'kcal'}},recettes:[]};localStorage.setItem('MOCKDB',JSON.stringify(d));});
+    await pg.goto(U+'nutrition.html?plan=vieux');await pg.waitForTimeout(400);
+    ok(T+'un ancien plan s\'ouvre',await pg.inputValue('#lignes-objectifs [data-macro=calories] [data-champ=valeur]')==='1900'&&!(await pg.$('[data-jour]')));
+    await verifPage(pg,T+'ancien plan',tel);});
+  for(const [lang,demarrer,repos,jour] of [['fr','Démarrer la série 1 (2 s)','Repos','Jours d\'entraînement'],['en','Start set 1 (2 s)','Rest','Training days'],['es','Empezar la serie 1 (2 s)','Descanso','Días de entrenamiento']]){
+    const L=T+lang.toUpperCase()+' ';
+    await pg.evaluate(l=>{localStorage.setItem('coachplan-langue',l);Object.keys(localStorage).filter(k=>k.startsWith('coachplan-seance')).forEach(k=>localStorage.removeItem(k));},lang);
+    await etape(L+'séance client',async()=>{
+      await pg.goto(U+'seance.html?code=codeclient123&entrainement=0');await pg.waitForSelector('.demarrer-effort');
+      ok(L+'bouton Démarrer traduit',(await pg.textContent('[data-chrono="0"]')).includes(demarrer),await pg.textContent('[data-chrono="0"]'));
+      ok(L+'30-45 → 45 s, 1 min 30 → 1:30',(await pg.textContent('[data-chrono="2"]')).includes('(45 s)')&&(await pg.textContent('[data-chrono="3"]')).includes('(1:30)'));
+      await pg.click('[data-chrono="0"] [data-action=effort-debut]');
+      ok(L+'temporisateur en marche',!!(await pg.$('.minuterie.effort')));
+      await pg.focus('#notes');await pg.waitForSelector('.minuterie:not(.effort)',{timeout:5000});
+      ok(L+'le repos part tout seul (45 s)',(await pg.textContent('#minuterie-temps')).startsWith('0:4')&&(await pg.textContent('.minuterie-etiquette'))===repos,await pg.textContent('#minuterie'));
+      ok(L+'temps noté et série cochée',await pg.inputValue('[data-ex="0"][data-serie="0"][data-champ=temps]')==='2'&&await pg.getAttribute('[data-action=fait][data-ex="0"][data-serie="0"]','aria-pressed')==='true');
+      ok(L+'la saisie en cours n\'est pas interrompue',await pg.evaluate(()=>document.activeElement.id)==='notes');
+      ok(L+'prochain bouton : série 2',(await pg.getAttribute('[data-chrono="0"] .demarrer-effort','data-serie'))==='1');
+      await pg.click('[data-chrono="2"] [data-action=effort-debut]');await pg.waitForTimeout(1600);await pg.click('[data-action=effort-fin]');
+      const t=Number(await pg.inputValue('[data-ex="2"][data-serie="0"][data-champ=temps]'));ok(L+'arrêt plus tôt : temps réel noté',t>=1&&t<=3,String(t));
+      ok(L+'superset : pas de repos au milieu',!(await pg.$('#minuterie')));
+      await pg.click('[data-chrono="3"] [data-action=effort-debut]');await pg.click('[data-action=effort-annuler]');
+      ok(L+'annuler ne note rien',await pg.inputValue('[data-ex="3"][data-serie="0"][data-champ=temps]')===''&&!!(await pg.$('[data-chrono="3"] .demarrer-effort')));
+      await verifPage(pg,L+'séance',tel);
+      await pg.reload();await pg.waitForSelector('.bandeau-reprise');ok(L+'série en temps gardée après rechargement',await pg.inputValue('[data-ex="0"][data-serie="0"][data-champ=temps]')==='2');});
+    await etape(L+'nutrition client',async()=>{
+      await pg.goto(U+'client.html?code=codeclient123&vue=nutrition');await pg.waitForTimeout(400);
+      const t=await pg.textContent('#contenu');ok(L+'les deux journées affichées avec la note',t.includes(jour)&&t.includes('Marche légère')&&/1.800/.test(t)&&/2.000/.test(t));
+      await verifPage(pg,L+'nutrition',tel);
+      await pg.goto(U+'plan-pdf.html?code=codeclient123');await pg.waitForTimeout(400);
+      ok(L+'journées dans le PDF',(await pg.textContent('#feuille')).includes('Marche légère'));await verifPage(pg,L+'PDF',tel);});
+  }
+  await ctx.close();
+}
 // Lien invalide
 await etape('Lien invalide',async()=>{const {ctx,pg}=await contexte(b,'iPhone 13',false,null);await pg.goto(U+'client.html?code=faux');await pg.waitForTimeout(500);
   ok('Lien invalide : message clair',(await pg.textContent('body')).includes('Lien invalide'));await ctx.close();});
